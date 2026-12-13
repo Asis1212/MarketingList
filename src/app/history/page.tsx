@@ -33,7 +33,7 @@ export default async function HistoryPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader activePath="/history" />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4 pb-24 md:pb-8">
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4 pb-24 md:pb-8" style={{ paddingBottom: 'max(6rem, calc(60px + env(safe-area-inset-bottom, 0px) + 1rem))' }}>
         <div className="flex flex-col gap-3">
 
           {/* Spending chart */}
