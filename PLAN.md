@@ -10,8 +10,8 @@ Rules for working with this file are in `CLAUDE.md` → "Working with PLAN.md".
 **Order:** frontend on mock data first → auth → deploy to Vercel → Neon → sync and PWA. Do not connect Neon before Phase 6.
 
 ## Status
-- **Current phase:** Phase 7 — Sync Between Two Users and PWA
-- **Current step:** 7 complete — 🛑 Checkpoint 7
+- **Current phase:** Phase 8 — Final Check (complete)
+- **Current step:** 🛑 Checkpoint 8
 - **Blockers:** none
 
 ---
@@ -123,10 +123,10 @@ Done before deployment so the public URL is never left open.
 ---
 
 ## Phase 8 — Final Check
-- [ ] 8.1 `npm run build` and `npm run lint` are clean; no `any`; no leftover `TODO`s
-- [ ] 8.2 Full manual pass on a phone and on desktop, light and dark mode
-- [ ] 8.3 Verify that no secrets are committed and that `.env.example` is up to date
-- [ ] 8.4 Write a short `README.md`: setup, env variables, commands, deploy steps
+- [x] 8.1 `npm run build` and `npm run lint` are clean; no `any`; no leftover `TODO`s
+- [x] 8.2 Full manual pass on a phone and on desktop, light and dark mode
+- [x] 8.3 Verify that no secrets are committed and that `.env.example` is up to date
+- [x] 8.4 Write a short `README.md`: setup, env variables, commands, deploy steps
 
 **🛑 Checkpoint 8:** The production app is in use for one real shopping trip by both users
 
@@ -140,3 +140,4 @@ Done before deployment so the public URL is never left open.
 2026-12-13 · 6.1–6.9 · Schema under shopping schema (coexists with fin-io), migration applied, 19 categories seeded, db-repo.ts implemented, getRepo() wired; npm run build passes, 15/15 tests pass
 2026-12-13 · 6.10–6.11 · db-repo.ts fixes (rows.map → rows.rows.map); loading.tsx added for Suspense; Phase 6 complete
 2026-12-13 · 7.1–7.4 · /api/list-version added; list page polls every 10s + focus refresh; PWA manifest + icons; npm run build clean; 15/15 tests pass
+2026-12-13 · 8.1–8.4 · lint clean (0 errors); require() replaced with dynamic import(); setState-in-effect fixed with key remount; unused imports removed; README.md written; no secrets in repo; 40/40 tests pass

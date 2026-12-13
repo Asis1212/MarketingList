@@ -8,6 +8,7 @@ export async function GET() {
   const session = await verifySession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const version = await getRepo().getListVersion()
+  const repo = await getRepo()
+  const version = await repo.getListVersion()
   return NextResponse.json({ version })
 }

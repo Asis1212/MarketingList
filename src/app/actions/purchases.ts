@@ -22,7 +22,8 @@ export async function completePurchase(params: {
     return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
   }
   try {
-    const purchase = await getRepo().completePurchase({
+    const repo = await getRepo()
+    const purchase = await repo.completePurchase({
       ...parsed.data,
       completedBy: session.name,
     })
@@ -44,7 +45,8 @@ export async function copyPurchaseToList(id: number): Promise<ActionResult<void>
     return { success: false, error: 'מזהה קנייה לא תקין' }
   }
   try {
-    await getRepo().copyPurchaseToList(parsed.data.id, session.name)
+    const repo = await getRepo()
+    await repo.copyPurchaseToList(parsed.data.id, session.name)
     revalidatePath('/')
     return { success: true, data: undefined }
   } catch {

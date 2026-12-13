@@ -31,7 +31,8 @@ export async function addProduct(
     return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
   }
   try {
-    const product = await getRepo().addProduct({
+    const repo = await getRepo()
+    const product = await repo.addProduct({
       name: parsed.data.name,
       categoryId: parsed.data.categoryId,
       quantity: parsed.data.quantity,
@@ -56,7 +57,8 @@ export async function updateProduct(
     return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
   }
   try {
-    const product = await getRepo().updateProduct(parsed.data)
+    const repo = await getRepo()
+    const product = await repo.updateProduct(parsed.data)
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -73,7 +75,8 @@ export async function deleteProduct(id: number): Promise<ActionResult<void>> {
     return { success: false, error: 'מזהה מוצר לא תקין' }
   }
   try {
-    await getRepo().deleteProduct(parsed.data.id)
+    const repo = await getRepo()
+    await repo.deleteProduct(parsed.data.id)
     revalidatePath('/')
     return { success: true, data: undefined }
   } catch {
@@ -90,7 +93,8 @@ export async function setInCart(id: number, value: boolean): Promise<ActionResul
     return { success: false, error: 'קלט לא תקין' }
   }
   try {
-    const product = await getRepo().setInCart(parsed.data.id, parsed.data.value)
+    const repo = await getRepo()
+    const product = await repo.setInCart(parsed.data.id, parsed.data.value)
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -107,7 +111,8 @@ export async function setUnavailable(id: number, value: boolean): Promise<Action
     return { success: false, error: 'קלט לא תקין' }
   }
   try {
-    const product = await getRepo().setUnavailable(parsed.data.id, parsed.data.value)
+    const repo = await getRepo()
+    const product = await repo.setUnavailable(parsed.data.id, parsed.data.value)
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -124,7 +129,8 @@ export async function fetchProductSuggestions(
   const parsed = getProductSuggestionsSchema.safeParse({ query })
   if (!parsed.success) return []
   try {
-    return await getRepo().getProductSuggestions(parsed.data.query)
+    const repo = await getRepo()
+    return await repo.getProductSuggestions(parsed.data.query)
   } catch {
     return []
   }

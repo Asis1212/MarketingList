@@ -1,4 +1,4 @@
-import { eq, ilike, desc, sql, and } from 'drizzle-orm'
+import { eq, desc, sql } from 'drizzle-orm'
 import { db } from '@/db/index'
 import { getTxDb } from '@/db/tx'
 import {

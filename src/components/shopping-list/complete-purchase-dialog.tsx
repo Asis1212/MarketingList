@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react'
+import { useState, useTransition, useMemo } from 'react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -22,52 +22,40 @@ interface CompletePurchaseDialogProps {
   suggestions: ProductSuggestion[]
 }
 
-export function CompletePurchaseDialog({
-  open,
+function DialogBody({
   onClose,
   cartItems,
   categories,
   suggestions,
-}: CompletePurchaseDialogProps) {
+}: Omit<CompletePurchaseDialogProps, 'open'>) {
+  const initialPrices: Record<number, string> = {}
+  for (const item of cartItems) {
+    const suggestion = suggestions.find(
+      (s) => s.name.toLowerCase() === item.name.toLowerCase()
+    )
+    if (suggestion?.lastUnitPrice != null) {
+      initialPrices[item.id] = String(suggestion.lastUnitPrice)
+    }
+  }
+
   const [store, setStore] = useState('')
-  const [prices, setPrices] = useState<Record<number, string>>({})
-  const [totalAmount, setTotalAmount] = useState('')
-  const [totalManuallyEdited, setTotalManuallyEdited] = useState(false)
+  const [prices, setPrices] = useState<Record<number, string>>(initialPrices)
+  const [totalOverride, setTotalOverride] = useState('')
   const [pending, startTransition] = useTransition()
 
-  // Pre-fill prices from last known price; reset manual-edit flag when dialog opens
-  useEffect(() => {
-    if (!open) return
-    setTotalManuallyEdited(false)
-    const initial: Record<number, string> = {}
-    for (const item of cartItems) {
-      const suggestion = suggestions.find(
-        (s) => s.name.toLowerCase() === item.name.toLowerCase()
-      )
-      if (suggestion?.lastUnitPrice != null) {
-        initial[item.id] = String(suggestion.lastUnitPrice)
-      }
-    }
-    setPrices(initial)
-  }, [open, cartItems, suggestions])
-
-  // Auto-calculate total from prices, unless the user manually edited the total field
-  useEffect(() => {
-    if (totalManuallyEdited) return
+  const autoTotal = useMemo(() => {
     const calc = cartItems.reduce((sum, item) => {
       const p = parseFloat(prices[item.id] ?? '')
       return isNaN(p) ? sum : sum + p * item.quantity
     }, 0)
-    if (calc > 0) setTotalAmount(calc.toFixed(2))
-  }, [prices, cartItems, totalManuallyEdited])
+    return calc > 0 ? calc.toFixed(2) : ''
+  }, [prices, cartItems])
+
+  const displayTotal = totalOverride !== '' ? totalOverride : autoTotal
 
   function handlePriceChange(id: number, value: string) {
     setPrices((prev) => ({ ...prev, [id]: value }))
-  }
-
-  function handleTotalChange(value: string) {
-    setTotalManuallyEdited(true)
-    setTotalAmount(value)
+    setTotalOverride('')
   }
 
   function handleSubmit() {
@@ -79,7 +67,7 @@ export function CompletePurchaseDialog({
         })
         .filter(Boolean) as { productId: number; unitPrice: number }[]
 
-      const total = parseFloat(totalAmount)
+      const total = parseFloat(displayTotal)
 
       const result = await completePurchase({
         store: store.trim() || null,
@@ -89,10 +77,6 @@ export function CompletePurchaseDialog({
 
       if (result.success) {
         toast.success('הקנייה הושלמה!')
-        setStore('')
-        setPrices({})
-        setTotalAmount('')
-        setTotalManuallyEdited(false)
         onClose()
       } else {
         toast.error(result.error)
@@ -103,84 +87,105 @@ export function CompletePurchaseDialog({
   const totalItems = cartItems.reduce((s, p) => s + p.quantity, 0)
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>סיום קנייה</DialogTitle>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>סיום קנייה</DialogTitle>
+      </DialogHeader>
 
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {totalItems} פריטים בעגלה
-          </p>
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {totalItems} פריטים בעגלה
+        </p>
 
-          {/* Price per item */}
-          <div className="space-y-2">
-            <p className="text-sm font-medium">מחיר ליחידה (אופציונלי)</p>
-            {cartItems.map((item) => {
-              const cat = categories.find((c) => c.id === item.categoryId)
-              return (
-                <div key={item.id} className="flex items-center gap-2">
-                  <span className="flex-1 truncate text-sm">
-                    {cat?.icon} {item.name}
-                    {item.quantity > 1 && (
-                      <span className="text-muted-foreground"> ×{item.quantity}</span>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs text-muted-foreground">₪</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={prices[item.id] ?? ''}
-                      onChange={(e) => handlePriceChange(item.id, e.target.value)}
-                      className="h-8 w-24 text-sm"
-                      placeholder="0.00"
-                    />
-                  </div>
+        {/* Price per item */}
+        <div className="space-y-2">
+          <p className="text-sm font-medium">מחיר ליחידה (אופציונלי)</p>
+          {cartItems.map((item) => {
+            const cat = categories.find((c) => c.id === item.categoryId)
+            return (
+              <div key={item.id} className="flex items-center gap-2">
+                <span className="flex-1 truncate text-sm">
+                  {cat?.icon} {item.name}
+                  {item.quantity > 1 && (
+                    <span className="text-muted-foreground"> ×{item.quantity}</span>
+                  )}
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-muted-foreground">₪</span>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={prices[item.id] ?? ''}
+                    onChange={(e) => handlePriceChange(item.id, e.target.value)}
+                    className="h-8 w-24 text-sm"
+                    placeholder="0.00"
+                  />
                 </div>
-              )
-            })}
-          </div>
+              </div>
+            )
+          })}
+        </div>
 
-          {/* Total */}
-          <div className="flex items-center gap-2">
-            <span className="flex-1 text-sm font-medium">סה״כ חשבונית</span>
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground">₪</span>
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={totalAmount}
-                onChange={(e) => handleTotalChange(e.target.value)}
-                className="h-8 w-24 text-sm"
-                placeholder="0.00"
-              />
-            </div>
-          </div>
-
-          {/* Store */}
-          <div className="flex items-center gap-2">
-            <span className="flex-1 text-sm font-medium">חנות (אופציונלי)</span>
+        {/* Total */}
+        <div className="flex items-center gap-2">
+          <span className="flex-1 text-sm font-medium">סה״כ חשבונית</span>
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-muted-foreground">₪</span>
             <Input
-              value={store}
-              onChange={(e) => setStore(e.target.value)}
-              className="h-8 w-32 text-sm"
-              placeholder="שם החנות"
+              type="number"
+              min="0"
+              step="0.01"
+              value={displayTotal}
+              onChange={(e) => setTotalOverride(e.target.value)}
+              className="h-8 w-24 text-sm"
+              placeholder="0.00"
             />
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={pending}>
-            ביטול
-          </Button>
-          <Button onClick={handleSubmit} disabled={pending || cartItems.length === 0}>
-            {pending ? 'שומר…' : 'סיים קנייה'}
-          </Button>
-        </DialogFooter>
+        {/* Store */}
+        <div className="flex items-center gap-2">
+          <span className="flex-1 text-sm font-medium">חנות (אופציונלי)</span>
+          <Input
+            value={store}
+            onChange={(e) => setStore(e.target.value)}
+            className="h-8 w-32 text-sm"
+            placeholder="שם החנות"
+          />
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={pending}>
+          ביטול
+        </Button>
+        <Button onClick={handleSubmit} disabled={pending || cartItems.length === 0}>
+          {pending ? 'שומר…' : 'סיים קנייה'}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+export function CompletePurchaseDialog({
+  open,
+  onClose,
+  cartItems,
+  categories,
+  suggestions,
+}: CompletePurchaseDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        {/* key remounts DialogBody on each open, resetting all state */}
+        <DialogBody
+          key={open ? 'open' : 'closed'}
+          onClose={onClose}
+          cartItems={cartItems}
+          categories={categories}
+          suggestions={suggestions}
+        />
       </DialogContent>
     </Dialog>
   )

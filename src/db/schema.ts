@@ -1,6 +1,4 @@
 import {
-  pgTable,
-  pgEnum,
   pgSchema,
   integer,
   text,

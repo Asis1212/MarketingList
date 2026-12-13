@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# רשימת קניות — Shopping List App
 
-## Getting Started
+A shared shopping list app for two users. Both can edit the list in real time, mark items as "in cart" or "not available", and complete a purchase to save it to history.
 
-First, run the development server:
+## Tech stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Next.js 16** (App Router, TypeScript strict mode)
+- **Neon** (serverless Postgres) + **Drizzle ORM**
+- **Tailwind CSS v4** + **shadcn/ui** (Base UI)
+- **Vercel** deployment
+
+## Environment variables
+
+Create `.env.development.local` (local) or set these in Vercel:
+
+```
+DATA_SOURCE=db          # mock | db
+DATABASE_URL=           # Neon pooled connection string (-pooler host)
+APP_PASSWORD=           # Shared login password
+SESSION_SECRET=         # ≥32 random chars — signs the session cookie
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+See `.env.example` for a template.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev          # Start dev server
+npm run build        # Production build
+npm run lint         # ESLint
+npm test             # Vitest unit tests
 
-## Learn More
+npm run db:generate  # Generate Drizzle migration from schema changes
+npm run db:migrate   # Apply migrations (requires DATABASE_URL)
+npm run db:seed      # Seed the 19 categories (idempotent)
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Local setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+git clone <repo>
+cd <repo>
+npm install
+cp .env.example .env.development.local
+# Fill in DATABASE_URL, APP_PASSWORD, SESSION_SECRET, DATA_SOURCE=db
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy to Vercel
 
-## Deploy on Vercel
+1. Push the repo to GitHub.
+2. Import the project in Vercel.
+3. Connect the Neon integration (Storage → Neon) — this sets `DATABASE_URL` automatically.
+4. Set `APP_PASSWORD`, `SESSION_SECRET`, `DATA_SOURCE=db` in Vercel → Settings → Environment Variables.
+5. Apply the migration and seed on the production Neon branch (run `db:migrate` and `db:seed` locally pointing at the production `DATABASE_URL`).
+6. Redeploy.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Database schema
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+All tables live in the `shopping` Postgres schema (to coexist with other projects on the same Neon database). See `src/db/schema.ts` and `CLAUDE.md` for the full data model.

@@ -11,9 +11,11 @@ export function AppHeader({ activePath }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-        <span className="text-base font-semibold tracking-tight text-foreground">
-          <span className="text-primary">●</span>
-          <span className="ms-2">רשימת קניות</span>
+        <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+            <ShoppingCart className="h-4 w-4 text-primary" />
+          </span>
+          רשימת קניות
         </span>
         <div className="flex items-center gap-1">
           {/* Desktop nav */}

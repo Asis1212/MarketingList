@@ -1,10 +1,9 @@
 import Link from 'next/link'
 import { AppHeader } from '@/components/app-header'
 import { BottomNav } from '@/components/bottom-nav'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getPurchaseHistory, getSpendingSummary } from '@/lib/data/purchases'
 import { SpendingChart } from '@/components/history/spending-chart'
-import { CalendarDays, ShoppingBag, ChevronLeft } from 'lucide-react'
+import { ShoppingBag, ChevronLeft } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
