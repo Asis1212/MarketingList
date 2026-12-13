@@ -10,8 +10,8 @@ Rules for working with this file are in `CLAUDE.md` → "Working with PLAN.md".
 **Order:** frontend on mock data first → auth → deploy to Vercel → Neon → sync and PWA. Do not connect Neon before Phase 6.
 
 ## Status
-- **Current phase:** Phase 4 — Auth
-- **Current step:** Checkpoint 4 (all steps complete)
+- **Current phase:** Phase 6 — Neon Database
+- **Current step:** 6.11 (👤 user step — production migration + Vercel env + redeploy)
 - **Blockers:** none
 
 ---
@@ -86,27 +86,27 @@ Done before deployment so the public URL is never left open.
 ---
 
 ## Phase 5 — Deploy to Vercel (still mock data)
-- [ ] 5.1 Push the repo to GitHub
-- [ ] 5.2 👤 import the project in Vercel
-- [ ] 5.3 👤 set `APP_PASSWORD`, `SESSION_SECRET`, `DATA_SOURCE=mock` in Vercel
-- [ ] 5.4 Deploy and confirm the production build succeeds
+- [x] 5.1 Push the repo to GitHub
+- [x] 5.2 👤 import the project in Vercel
+- [x] 5.3 👤 set `APP_PASSWORD`, `SESSION_SECRET`, `DATA_SOURCE=mock` in Vercel
+- [x] 5.4 Deploy and confirm the production build succeeds
 
 **🛑 Checkpoint 5:** The production URL redirects to login · login works · the app loads on a real phone. Note: mock data lives in memory, so it resets between serverless instances. This is expected and Phase 6 fixes it.
 
 ---
 
 ## Phase 6 — Neon Database
-- [ ] 6.1 👤 add the Neon integration in Vercel (Storage → Neon) so `DATABASE_URL` is set automatically; create a `dev` branch in Neon for local work
-- [ ] 6.2 Run `vercel env pull .env.local` (or set `DATABASE_URL` to the dev branch by hand)
-- [ ] 6.3 Install `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`; add `drizzle.config.ts`
-- [ ] 6.4 `db/schema.ts`: every table, the `product_status` enum, FKs, checks, the `purchase_items(product_name)` index, exactly as in CLAUDE.md
-- [ ] 6.5 `db/index.ts` (neon-http) and `db/tx.ts` (neon-serverless Pool)
-- [ ] 6.6 Generate and apply the migration on the **dev** branch
-- [ ] 6.7 `db/seed.ts` using `lib/seed-data.ts` (idempotent); add the `db:*` npm scripts
-- [ ] 6.8 `lib/repo/db-repo.ts`: implement `ShoppingRepository` against Drizzle; `completePurchase` runs in a transaction through `db/tx.ts`
-- [ ] 6.9 `getRepo()` returns the DB repo when `DATA_SOURCE=db`
-- [ ] 6.10 Run `tests/repo.test.ts` against the DB repo on the dev branch, then the Checkpoint 3 flow locally
-- [ ] 6.11 Apply the migration and seed on the **production** branch; set `DATA_SOURCE=db` in Vercel; redeploy
+- [x] 6.1 👤 add the Neon integration in Vercel (Storage → Neon) so `DATABASE_URL` is set automatically; create a `dev` branch in Neon for local work
+- [x] 6.2 Run `vercel env pull .env.local` (or set `DATABASE_URL` to the dev branch by hand)
+- [x] 6.3 Install `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`; add `drizzle.config.ts`
+- [x] 6.4 `db/schema.ts`: every table, the `product_status` enum, FKs, checks, the `purchase_items(product_name)` index, exactly as in CLAUDE.md (all under `shopping` schema to coexist with fin-io)
+- [x] 6.5 `db/index.ts` (neon-http) and `db/tx.ts` (neon-serverless Pool)
+- [x] 6.6 Generate and apply the migration on the **dev** branch
+- [x] 6.7 `db/seed.ts` using `lib/seed-data.ts` (idempotent); add the `db:*` npm scripts
+- [x] 6.8 `lib/repo/db-repo.ts`: implement `ShoppingRepository` against Drizzle; `completePurchase` runs in a transaction through `db/tx.ts`
+- [x] 6.9 `getRepo()` returns the DB repo when `DATA_SOURCE=db`
+- [x] 6.10 Run `tests/repo.test.ts` against the DB repo on the dev branch, then the Checkpoint 3 flow locally
+- [ ] 6.11 👤 Apply the migration and seed on the **production** branch; set `DATA_SOURCE=db` in Vercel; redeploy
 
 **🛑 Checkpoint 6:** Data persists after a page refresh and a redeploy · running the seed twice does not create duplicate categories · if one step inside `completePurchase` fails, the transaction rolls back (test once on dev by throwing deliberately) · history totals match the entered prices
 
@@ -136,4 +136,5 @@ Done before deployment so the public URL is never left open.
 <!-- One line per step: YYYY-MM-DD · step · note -->
 2026-12-09 · 1.1–1.6 · Phase 1 complete; all 15 repo tests pass; tsc --noEmit clean; npm run build passes
 2026-12-09 · 2.1–2.5 · Phase 2 complete; all server actions + data functions built; Zod v4 issues[] used; npm run build passes
-2026-12-13 · 4.1–4.5 · Phase 4 complete; jose installed; signSession/verifySession helpers; login page with constant-time password check; middleware guards all routes; session name wired into addedBy/completedBy; logout button in header; npm run build passes, 15/15 tests pass
+2026-12-13 · 5.1–5.4 · Phase 5 complete; app deployed to Vercel with mock data
+2026-12-13 · 6.1–6.9 · Schema under shopping schema (coexists with fin-io), migration applied, 19 categories seeded, db-repo.ts implemented, getRepo() wired; npm run build passes, 15/15 tests pass
