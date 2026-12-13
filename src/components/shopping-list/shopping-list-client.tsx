@@ -1,0 +1,181 @@
+'use client'
+
+import { useState, useOptimistic } from 'react'
+import { ShoppingCart, ChevronDown, ChevronUp } from 'lucide-react'
+import { Progress } from '@/components/ui/progress'
+import { Button } from '@/components/ui/button'
+import { ProductRow } from './product-row'
+import { AddProductForm } from './add-product-form'
+import { CompletePurchaseDialog } from './complete-purchase-dialog'
+import type { Product, Category, ProductSuggestion } from '@/lib/types'
+
+interface ShoppingListClientProps {
+  initialProducts: Product[]
+  categories: Category[]
+  suggestions: ProductSuggestion[]
+}
+
+type OptimisticAction =
+  | { type: 'update'; id: number; patch: Partial<Product> }
+  | { type: 'delete'; id: number }
+
+function applyOptimistic(products: Product[], action: OptimisticAction): Product[] {
+  if (action.type === 'delete') return products.filter((p) => p.id !== action.id)
+  return products.map((p) => (p.id === action.id ? { ...p, ...action.patch } : p))
+}
+
+export function ShoppingListClient({
+  initialProducts,
+  categories,
+  suggestions,
+}: ShoppingListClientProps) {
+  const [products, dispatchOptimistic] = useOptimistic(initialProducts, applyOptimistic)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [collapsedCats, setCollapsedCats] = useState<Set<number | null>>(new Set())
+
+  function toggleCollapse(catId: number | null) {
+    setCollapsedCats((prev) => {
+      const next = new Set(prev)
+      next.has(catId) ? next.delete(catId) : next.add(catId)
+      return next
+    })
+  }
+
+  function handleOptimisticUpdate(id: number, patch: Partial<Product>) {
+    dispatchOptimistic({ type: 'update', id, patch })
+  }
+
+  function handleOptimisticDelete(id: number) {
+    dispatchOptimistic({ type: 'delete', id })
+  }
+
+  const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder)
+  const catMap = new Map(categories.map((c) => [c.id, c]))
+
+  const grouped = new Map<number | null, Product[]>()
+  for (const p of products) {
+    const key = p.categoryId
+    if (!grouped.has(key)) grouped.set(key, [])
+    grouped.get(key)!.push(p)
+  }
+
+  for (const [, items] of grouped) {
+    items.sort((a, b) => {
+      const rank = (s: Product['status']) =>
+        s === 'pending' ? 0 : s === 'unavailable' ? 1 : 2
+      return rank(a.status) - rank(b.status)
+    })
+  }
+
+  const cartItems = products.filter((p) => p.status === 'in_cart')
+  const totalItems = products.length
+  const inCartCount = cartItems.length
+  const progressPct = totalItems > 0 ? (inCartCount / totalItems) * 100 : 0
+
+  const sections: Array<{ catId: number | null; items: Product[] }> = []
+  for (const cat of sortedCategories) {
+    const items = grouped.get(cat.id)
+    if (items?.length) sections.push({ catId: cat.id, items })
+  }
+  const uncategorised = grouped.get(null)
+  if (uncategorised?.length) sections.push({ catId: null, items: uncategorised })
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Add item form */}
+      <div className="rounded-2xl border border-border bg-card px-4 pb-4 pt-3.5 shadow-sm">
+        <p className="mb-3 text-[13px] font-semibold text-muted-foreground">הוסף מוצר</p>
+        <AddProductForm categories={categories} />
+      </div>
+
+      {/* Progress bar */}
+      {totalItems > 0 && (
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm">
+          <Progress value={progressPct} className="flex-1 h-2" />
+          <span className="shrink-0 text-[13px] font-semibold tabular-nums text-muted-foreground">
+            {inCartCount}/{totalItems}
+          </span>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {totalItems === 0 && (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-card py-16 text-center">
+          <ShoppingCart className="h-9 w-9 text-muted-foreground/30" />
+          <p className="text-sm text-muted-foreground">הרשימה ריקה. הוסף מוצרים למעלה.</p>
+        </div>
+      )}
+
+      {/* Category sections */}
+      {sections.map(({ catId, items }) => {
+        const cat = catId ? catMap.get(catId) : undefined
+        const label = cat ? `${cat.icon} ${cat.name}` : '📦 ללא קטגוריה'
+        const collapsed = collapsedCats.has(catId)
+        const doneCount = items.filter((i) => i.status === 'in_cart').length
+
+        return (
+          <div key={catId ?? 'none'} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <button
+              onClick={() => toggleCollapse(catId)}
+              className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-muted/40 active:bg-muted/60"
+            >
+              <span className="text-sm font-semibold">{label}</span>
+              <div className="flex items-center gap-2">
+                {doneCount > 0 && doneCount < items.length && (
+                  <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    {doneCount}/{items.length}
+                  </span>
+                )}
+                {doneCount === items.length && items.length > 0 && (
+                  <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    ✓
+                  </span>
+                )}
+                {collapsed
+                  ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  : <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                }
+              </div>
+            </button>
+            {!collapsed && (
+              <div className="flex flex-col divide-y divide-border/60">
+                {items.map((product) => (
+                  <ProductRow
+                    key={product.id}
+                    product={product}
+                    category={cat}
+                    onOptimisticUpdate={handleOptimisticUpdate}
+                    onOptimisticDelete={handleOptimisticDelete}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {/* Sticky "complete purchase" bar */}
+      {cartItems.length > 0 && (
+        <div className="sticky bottom-[72px] md:bottom-4 z-30 pb-1">
+          <Button
+            size="lg"
+            className="w-full h-12 rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 font-semibold text-[15px]"
+            onClick={() => setDialogOpen(true)}
+          >
+            <ShoppingCart className="me-2 h-5 w-5" />
+            סיום קנייה · {inCartCount} פריטים
+          </Button>
+        </div>
+      )}
+
+      <CompletePurchaseDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        cartItems={cartItems}
+        categories={categories}
+        suggestions={suggestions}
+      />
+    </div>
+  )
+}
+

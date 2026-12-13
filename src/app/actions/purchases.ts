@@ -1,0 +1,53 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { getRepo } from '@/lib/repo'
+import { verifySession } from '@/lib/auth'
+import {
+  completePurchaseSchema,
+  copyPurchaseToListSchema,
+} from '@/lib/validations'
+import type { ActionResult, Purchase } from '@/lib/types'
+
+export async function completePurchase(params: {
+  totalAmount?: number | null
+  store?: string | null
+  prices?: { productId: number; unitPrice: number }[]
+}): Promise<ActionResult<Purchase>> {
+  const session = await verifySession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = completePurchaseSchema.safeParse(params)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
+  try {
+    const purchase = await getRepo().completePurchase({
+      ...parsed.data,
+      completedBy: session.name,
+    })
+    revalidatePath('/')
+    revalidatePath('/history')
+    return { success: true, data: purchase }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'שגיאה בסיום הקנייה'
+    return { success: false, error: message }
+  }
+}
+
+export async function copyPurchaseToList(id: number): Promise<ActionResult<void>> {
+  const session = await verifySession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = copyPurchaseToListSchema.safeParse({ id })
+  if (!parsed.success) {
+    return { success: false, error: 'מזהה קנייה לא תקין' }
+  }
+  try {
+    await getRepo().copyPurchaseToList(parsed.data.id, session.name)
+    revalidatePath('/')
+    return { success: true, data: undefined }
+  } catch {
+    return { success: false, error: 'שגיאה בהעתקת הקנייה' }
+  }
+}
