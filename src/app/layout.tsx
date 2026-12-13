@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Rubik } from 'next/font/google'
 import './globals.css'
 import { Toaster } from '@/components/ui/sonner'
@@ -12,6 +12,16 @@ const rubik = Rubik({
 export const metadata: Metadata = {
   title: 'רשימת קניות',
   description: 'רשימת קניות משותפת',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'קניות',
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#2D6A4F',
 }
 
 export default function RootLayout({

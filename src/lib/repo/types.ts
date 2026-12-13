@@ -39,6 +39,9 @@ export interface ShoppingRepository {
   getPurchaseById(id: number): Promise<PurchaseWithItems | null>
   copyPurchaseToList(id: number, addedBy: string | null): Promise<void>
 
+  // Sync
+  getListVersion(): Promise<string>
+
   // Autocomplete & analytics
   getProductSuggestions(query: string): Promise<ProductSuggestion[]>
   getSpendingSummary(params: { months: number }): Promise<MonthlySpending[]>

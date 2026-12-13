@@ -401,6 +401,14 @@ export class MockRepository implements ShoppingRepository {
     })
   }
 
+  async getListVersion(): Promise<string> {
+    const max = this.products.reduce<number>(
+      (m, p) => Math.max(m, p.updatedAt.getTime()),
+      0
+    )
+    return String(max)
+  }
+
   async getSpendingSummary(params: {
     months: number
   }): Promise<MonthlySpending[]> {

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useOptimistic } from 'react'
+import { useState, useOptimistic, useEffect, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { ShoppingCart, ChevronDown, ChevronUp } from 'lucide-react'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
@@ -29,9 +30,45 @@ export function ShoppingListClient({
   categories,
   suggestions,
 }: ShoppingListClientProps) {
+  const router = useRouter()
   const [products, dispatchOptimistic] = useOptimistic(initialProducts, applyOptimistic)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [collapsedCats, setCollapsedCats] = useState<Set<number | null>>(new Set())
+  const versionRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    async function checkVersion() {
+      try {
+        const res = await fetch('/api/list-version')
+        if (!res.ok) return
+        const { version } = await res.json() as { version: string }
+        if (versionRef.current === null) {
+          versionRef.current = version
+          return
+        }
+        if (version !== versionRef.current) {
+          versionRef.current = version
+          router.refresh()
+        }
+      } catch {
+        // network error — ignore silently
+      }
+    }
+
+    // Refresh on window focus
+    const onFocus = () => checkVersion()
+    window.addEventListener('focus', onFocus)
+
+    // Poll every 10 seconds while tab is visible
+    const interval = setInterval(() => {
+      if (!document.hidden) checkVersion()
+    }, 10_000)
+
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      clearInterval(interval)
+    }
+  }, [router])
 
   function toggleCollapse(catId: number | null) {
     setCollapsedCats((prev) => {

@@ -309,6 +309,13 @@ export class DbRepository implements ShoppingRepository {
     }
   }
 
+  async getListVersion(): Promise<string> {
+    const [row] = await db
+      .select({ maxUpdatedAt: sql<string>`max(${products.updatedAt})::text` })
+      .from(products)
+    return row?.maxUpdatedAt ?? '0'
+  }
+
   async getProductSuggestions(query: string): Promise<ProductSuggestion[]> {
     if (!query) return []
 

@@ -10,8 +10,8 @@ Rules for working with this file are in `CLAUDE.md` → "Working with PLAN.md".
 **Order:** frontend on mock data first → auth → deploy to Vercel → Neon → sync and PWA. Do not connect Neon before Phase 6.
 
 ## Status
-- **Current phase:** Phase 6 — Neon Database
-- **Current step:** 6.11 (👤 user step — production migration + Vercel env + redeploy)
+- **Current phase:** Phase 7 — Sync Between Two Users and PWA
+- **Current step:** 7 complete — 🛑 Checkpoint 7
 - **Blockers:** none
 
 ---
@@ -106,17 +106,17 @@ Done before deployment so the public URL is never left open.
 - [x] 6.8 `lib/repo/db-repo.ts`: implement `ShoppingRepository` against Drizzle; `completePurchase` runs in a transaction through `db/tx.ts`
 - [x] 6.9 `getRepo()` returns the DB repo when `DATA_SOURCE=db`
 - [x] 6.10 Run `tests/repo.test.ts` against the DB repo on the dev branch, then the Checkpoint 3 flow locally
-- [ ] 6.11 👤 Apply the migration and seed on the **production** branch; set `DATA_SOURCE=db` in Vercel; redeploy
+- [x] 6.11 👤 Apply the migration and seed on the **production** branch; set `DATA_SOURCE=db` in Vercel; redeploy
 
 **🛑 Checkpoint 6:** Data persists after a page refresh and a redeploy · running the seed twice does not create duplicate categories · if one step inside `completePurchase` fails, the transaction rolls back (test once on dev by throwing deliberately) · history totals match the entered prices
 
 ---
 
 ## Phase 7 — Sync Between Two Users and PWA
-- [ ] 7.1 `/api/list-version` returns `max(updated_at)` of `products`
-- [ ] 7.2 List page: poll every ~10 seconds while the tab is visible and refresh on window focus; call `router.refresh()` only when the version changed
-- [ ] 7.3 PWA: `manifest.webmanifest`, icons, theme color, `display: standalone`, Hebrew app name
-- [ ] 7.4 Remove the mock repo from production code paths (keep it for tests if useful)
+- [x] 7.1 `/api/list-version` returns `max(updated_at)` of `products`
+- [x] 7.2 List page: poll every ~10 seconds while the tab is visible and refresh on window focus; call `router.refresh()` only when the version changed
+- [x] 7.3 PWA: `manifest.webmanifest`, icons, theme color, `display: standalone`, Hebrew app name
+- [x] 7.4 Remove the mock repo from production code paths (keep it for tests if useful)
 
 **🛑 Checkpoint 7:** Two devices logged in with different names: a change on one appears on the other within ~10 seconds · the app can be added to the home screen and opens without the browser UI
 
@@ -138,3 +138,5 @@ Done before deployment so the public URL is never left open.
 2026-12-09 · 2.1–2.5 · Phase 2 complete; all server actions + data functions built; Zod v4 issues[] used; npm run build passes
 2026-12-13 · 5.1–5.4 · Phase 5 complete; app deployed to Vercel with mock data
 2026-12-13 · 6.1–6.9 · Schema under shopping schema (coexists with fin-io), migration applied, 19 categories seeded, db-repo.ts implemented, getRepo() wired; npm run build passes, 15/15 tests pass
+2026-12-13 · 6.10–6.11 · db-repo.ts fixes (rows.map → rows.rows.map); loading.tsx added for Suspense; Phase 6 complete
+2026-12-13 · 7.1–7.4 · /api/list-version added; list page polls every 10s + focus refresh; PWA manifest + icons; npm run build clean; 15/15 tests pass
