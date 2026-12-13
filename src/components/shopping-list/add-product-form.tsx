@@ -107,7 +107,13 @@ export function AddProductForm({ categories }: AddProductFormProps) {
         <div className="flex gap-2">
           <Select value={categoryId} onValueChange={(v) => setCategoryId(v ?? '')}>
             <SelectTrigger className="flex-1">
-              <SelectValue placeholder="קטגוריה" />
+              {categoryId
+                ? (() => {
+                    const cat = categories.find((c) => String(c.id) === categoryId)
+                    return cat ? <span>{cat.icon} {cat.name}</span> : <SelectValue placeholder="קטגוריה" />
+                  })()
+                : <SelectValue placeholder="קטגוריה" />
+              }
             </SelectTrigger>
             <SelectContent>
               {categories.map((c) => (

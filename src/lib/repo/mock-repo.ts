@@ -175,6 +175,7 @@ export class MockRepository implements ShoppingRepository {
   private nextProductId: number
   private nextPurchaseId: number
   private nextPurchaseItemId: number
+  private mutationCounter: number
 
   constructor() {
     this.categories = makeCategories()
@@ -185,6 +186,7 @@ export class MockRepository implements ShoppingRepository {
     this.nextProductId = this.products.length + 1
     this.nextPurchaseId = this.purchasesStore.length + 1
     this.nextPurchaseItemId = this.purchaseItemsStore.length + 1
+    this.mutationCounter = 0
   }
 
   private findProduct(id: number): Product {
@@ -213,6 +215,7 @@ export class MockRepository implements ShoppingRepository {
     if (existing) {
       existing.quantity += params.quantity
       existing.updatedAt = new Date()
+      this.mutationCounter++
       return { ...existing }
     }
     const product: Product = {
@@ -227,6 +230,7 @@ export class MockRepository implements ShoppingRepository {
       updatedAt: new Date(),
     }
     this.products.push(product)
+    this.mutationCounter++
     return { ...product }
   }
 
@@ -241,6 +245,7 @@ export class MockRepository implements ShoppingRepository {
     if (params.categoryId !== undefined) product.categoryId = params.categoryId
     if (params.quantity !== undefined) product.quantity = params.quantity
     product.updatedAt = new Date()
+    this.mutationCounter++
     return { ...product }
   }
 
@@ -248,12 +253,14 @@ export class MockRepository implements ShoppingRepository {
     const idx = this.products.findIndex((p) => p.id === id)
     if (idx === -1) throw new Error(`Product ${id} not found`)
     this.products.splice(idx, 1)
+    this.mutationCounter++
   }
 
   async setInCart(id: number, value: boolean): Promise<Product> {
     const product = this.findProduct(id)
     product.status = value ? 'in_cart' : 'pending'
     product.updatedAt = new Date()
+    this.mutationCounter++
     return { ...product }
   }
 
@@ -261,6 +268,7 @@ export class MockRepository implements ShoppingRepository {
     const product = this.findProduct(id)
     product.status = value ? 'unavailable' : 'pending'
     product.updatedAt = new Date()
+    this.mutationCounter++
     return { ...product }
   }
 
@@ -313,7 +321,7 @@ export class MockRepository implements ShoppingRepository {
         product.updatedAt = new Date()
       }
     }
-
+    this.mutationCounter++
     return { ...purchase }
   }
 
@@ -370,6 +378,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async getProductSuggestions(query: string): Promise<ProductSuggestion[]> {
+    if (!query) return []
     const lower = query.toLowerCase()
     const names = new Map<
       string,
@@ -402,11 +411,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async getListVersion(): Promise<string> {
-    const max = this.products.reduce<number>(
-      (m, p) => Math.max(m, p.updatedAt.getTime()),
-      0
-    )
-    return String(max)
+    return String(this.mutationCounter)
   }
 
   async getSpendingSummary(params: {

@@ -48,6 +48,62 @@ describe('ShoppingRepository', () => {
       const matches = list.filter((x) => x.name === 'חלב')
       expect(matches.length).toBe(1)
     })
+
+    it('stores addedBy on the new product', async () => {
+      const p = await repo.addProduct({ name: 'פריט עם שם', categoryId: null, quantity: 1, addedBy: 'אלעד' })
+      expect(p.addedBy).toBe('אלעד')
+    })
+
+    it('defaults status to pending', async () => {
+      const p = await repo.addProduct({ name: 'פריט חדש', categoryId: null, quantity: 1, addedBy: null })
+      expect(p.status).toBe('pending')
+    })
+  })
+
+  describe('updateProduct', () => {
+    it('updates name', async () => {
+      const list = await repo.getList()
+      const product = list[0]
+      const updated = await repo.updateProduct({ id: product.id, name: 'שם חדש' })
+      expect(updated.name).toBe('שם חדש')
+    })
+
+    it('updates quantity', async () => {
+      const list = await repo.getList()
+      const product = list[0]
+      const updated = await repo.updateProduct({ id: product.id, quantity: 7 })
+      expect(updated.quantity).toBe(7)
+    })
+
+    it('updates categoryId', async () => {
+      const categories = await repo.getCategories()
+      const list = await repo.getList()
+      const product = list[0]
+      const catId = categories[1].id
+      const updated = await repo.updateProduct({ id: product.id, categoryId: catId })
+      expect(updated.categoryId).toBe(catId)
+    })
+
+    it('reflects changes in getList', async () => {
+      const list = await repo.getList()
+      const product = list[0]
+      await repo.updateProduct({ id: product.id, name: 'עדכון רשימה' })
+      const after = await repo.getList()
+      expect(after.find((p) => p.id === product.id)?.name).toBe('עדכון רשימה')
+    })
+  })
+
+  describe('deleteProduct', () => {
+    it('removes the product from the list', async () => {
+      const p = await repo.addProduct({ name: 'למחיקה', categoryId: null, quantity: 1, addedBy: null })
+      const before = await repo.getList()
+      expect(before.some((x) => x.id === p.id)).toBe(true)
+
+      await repo.deleteProduct(p.id)
+
+      const after = await repo.getList()
+      expect(after.some((x) => x.id === p.id)).toBe(false)
+    })
   })
 
   describe('setInCart / setUnavailable', () => {
@@ -150,6 +206,31 @@ describe('ShoppingRepository', () => {
       expect(details).not.toBeNull()
       expect(details!.items.every((i) => i.unitPrice === 9.9)).toBe(true)
     })
+
+    it('stores totalAmount and totalItems on the purchase', async () => {
+      const list = await repo.getList()
+      const cartItems = list.filter((p) => p.status === 'in_cart')
+      const totalQty = cartItems.reduce((s, p) => s + p.quantity, 0)
+
+      const purchase = await repo.completePurchase({
+        completedBy: 'test',
+        totalAmount: 123.45,
+      })
+
+      expect(purchase.totalAmount).toBe(123.45)
+      expect(purchase.totalItems).toBe(totalQty)
+    })
+
+    it('purchase appears in history', async () => {
+      const list = await repo.getList()
+      const pending = list.find((p) => p.status === 'pending')!
+      await repo.setInCart(pending.id, true)
+
+      const purchase = await repo.completePurchase({ completedBy: 'test' })
+
+      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      expect(purchases.some((p) => p.id === purchase.id)).toBe(true)
+    })
   })
 
   describe('getPurchaseHistory', () => {
@@ -160,6 +241,39 @@ describe('ShoppingRepository', () => {
         expect(purchases[i - 1].purchasedAt.getTime()).toBeGreaterThanOrEqual(
           purchases[i].purchasedAt.getTime()
         )
+      }
+    })
+
+    it('totalPages is at least 1 even when empty', async () => {
+      const freshRepo = makeRepo()
+      const { totalPages } = await freshRepo.getPurchaseHistory({ page: 1 })
+      expect(totalPages).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  describe('getPurchaseById', () => {
+    it('returns null for a non-existent id', async () => {
+      const result = await repo.getPurchaseById(999999)
+      expect(result).toBeNull()
+    })
+
+    it('returns the purchase with its items', async () => {
+      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const purchase = purchases[0]
+      const details = await repo.getPurchaseById(purchase.id)
+
+      expect(details).not.toBeNull()
+      expect(details!.id).toBe(purchase.id)
+      expect(Array.isArray(details!.items)).toBe(true)
+      expect(details!.items.length).toBeGreaterThan(0)
+    })
+
+    it('items include productName and quantity', async () => {
+      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const details = await repo.getPurchaseById(purchases[0].id)
+      for (const item of details!.items) {
+        expect(typeof item.productName).toBe('string')
+        expect(item.quantity).toBeGreaterThan(0)
       }
     })
   })
@@ -178,6 +292,27 @@ describe('ShoppingRepository', () => {
         expect(list.some((p) => p.name === item.productName)).toBe(true)
       }
     })
+
+    it('merges quantity when item already exists on the list', async () => {
+      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const details = await repo.getPurchaseById(purchases[0].id)!
+      const item = details!.items[0]
+
+      // Add the item first with quantity 1
+      await repo.addProduct({ name: item.productName, categoryId: null, quantity: 1, addedBy: null })
+      const before = (await repo.getList()).find((p) => p.name === item.productName)!
+      const beforeQty = before.quantity
+
+      // Copy should merge, not duplicate
+      await repo.copyPurchaseToList(purchases[0].id, 'test')
+      const after = (await repo.getList()).filter((p) => p.name === item.productName)
+      expect(after.length).toBe(1)
+      expect(after[0].quantity).toBe(beforeQty + item.quantity)
+    })
+
+    it('throws for a non-existent purchase id', async () => {
+      await expect(repo.copyPurchaseToList(999999, null)).rejects.toThrow()
+    })
   })
 
   describe('getProductSuggestions', () => {
@@ -190,12 +325,84 @@ describe('ShoppingRepository', () => {
       const suggestions = await repo.getProductSuggestions('xyzxyzxyz')
       expect(suggestions.length).toBe(0)
     })
+
+    it('returns empty array for empty query', async () => {
+      const suggestions = await repo.getProductSuggestions('')
+      expect(suggestions.length).toBe(0)
+    })
+
+    it('each suggestion has name and categoryId', async () => {
+      const suggestions = await repo.getProductSuggestions('חלב')
+      for (const s of suggestions) {
+        expect(typeof s.name).toBe('string')
+        // categoryId may be null but must be present
+        expect('categoryId' in s).toBe(true)
+      }
+    })
   })
 
   describe('getSpendingSummary', () => {
     it('returns monthly spending data', async () => {
       const summary = await repo.getSpendingSummary({ months: 6 })
       expect(Array.isArray(summary)).toBe(true)
+    })
+
+    it('each entry has month in YYYY-MM format and a numeric total', async () => {
+      const summary = await repo.getSpendingSummary({ months: 6 })
+      for (const entry of summary) {
+        expect(entry.month).toMatch(/^\d{4}-\d{2}$/)
+        expect(typeof entry.total).toBe('number')
+        expect(entry.total).toBeGreaterThanOrEqual(0)
+      }
+    })
+
+    it('excludes purchases outside the month window', async () => {
+      // With months=0, nothing should be returned (no purchases in the last 0 months)
+      const summary = await repo.getSpendingSummary({ months: 0 })
+      expect(summary.length).toBe(0)
+    })
+  })
+
+  describe('getListVersion', () => {
+    it('returns a string', async () => {
+      const v = await repo.getListVersion()
+      expect(typeof v).toBe('string')
+    })
+
+    it('changes after a mutation', async () => {
+      const v1 = await repo.getListVersion()
+      const list = await repo.getList()
+      await repo.setInCart(list[0].id, true)
+      const v2 = await repo.getListVersion()
+      expect(v2).not.toBe(v1)
+    })
+
+    it('changes after adding a product', async () => {
+      const v1 = await repo.getListVersion()
+      await repo.addProduct({ name: 'פריט גרסה', categoryId: null, quantity: 1, addedBy: null })
+      const v2 = await repo.getListVersion()
+      expect(v2).not.toBe(v1)
+    })
+  })
+
+  describe('getCategories', () => {
+    it('returns all 19 categories', async () => {
+      const categories = await repo.getCategories()
+      expect(categories.length).toBe(19)
+    })
+
+    it('categories are sorted by sortOrder', async () => {
+      const categories = await repo.getCategories()
+      for (let i = 1; i < categories.length; i++) {
+        expect(categories[i].sortOrder).toBeGreaterThanOrEqual(categories[i - 1].sortOrder)
+      }
+    })
+
+    it('each category has an icon', async () => {
+      const categories = await repo.getCategories()
+      for (const c of categories) {
+        expect(c.icon).toBeTruthy()
+      }
     })
   })
 })
