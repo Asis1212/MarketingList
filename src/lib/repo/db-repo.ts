@@ -329,7 +329,7 @@ export class DbRepository implements ShoppingRepository {
       LIMIT 10
     `)
 
-    return (rows as unknown as Array<{
+    return (rows.rows as unknown as Array<{
       name: string
       category_name: string | null
       unit_price: string | null
@@ -356,7 +356,7 @@ export class DbRepository implements ShoppingRepository {
       ORDER BY month
     `)
 
-    return (rows as unknown as Array<{ month: string; total: string }>).map((r) => ({
+    return (rows.rows as unknown as Array<{ month: string; total: string }>).map((r) => ({
       month: r.month,
       total: Number(r.total),
     }))
