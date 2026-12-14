@@ -16,7 +16,7 @@ export default async function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader activePath="/" />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4 pb-24 md:pb-8" style={{ paddingBottom: 'max(6rem, calc(60px + env(safe-area-inset-bottom, 0px) + 1rem))' }}>
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4 pb-24 md:pb-8" style={{ paddingBottom: 'max(5rem, calc(60px + env(safe-area-inset-bottom, 0px) + 0.5rem))' }}>
         <ShoppingListClient
           initialProducts={products}
           categories={categories}
