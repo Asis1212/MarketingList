@@ -8,6 +8,7 @@ function makeRepo(): ShoppingRepository {
 }
 
 describe('ShoppingRepository', () => {
+  const HID = 1
   let repo: ShoppingRepository
 
   beforeEach(() => {
@@ -16,116 +17,116 @@ describe('ShoppingRepository', () => {
 
   describe('addProduct', () => {
     it('adds a new product', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const before = list.length
 
-      await repo.addProduct({ name: 'מוצר חדש', categoryId: null, quantity: 1, addedBy: 'test' })
+      await repo.addProduct({ householdId: HID, name: 'מוצר חדש', categoryId: null, quantity: 1, addedBy: 'test' })
 
-      const after = await repo.getList()
+      const after = await repo.getList(HID)
       expect(after.length).toBe(before + 1)
     })
 
     it('merges quantity when adding a duplicate name', async () => {
       // Add a fresh product
-      const p = await repo.addProduct({ name: 'מוצר כפול', categoryId: null, quantity: 2, addedBy: null })
+      const p = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 2, addedBy: null })
       expect(p.quantity).toBe(2)
 
       // Add again — should merge
-      const merged = await repo.addProduct({ name: 'מוצר כפול', categoryId: null, quantity: 3, addedBy: null })
+      const merged = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 3, addedBy: null })
       expect(merged.quantity).toBe(5)
 
       // List should not have a duplicate entry
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const matches = list.filter((x) => x.name === 'מוצר כפול')
       expect(matches.length).toBe(1)
       expect(matches[0].quantity).toBe(5)
     })
 
     it('is case-insensitive when detecting duplicates', async () => {
-      await repo.addProduct({ name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
-      await repo.addProduct({ name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
-      const list = await repo.getList()
+      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
+      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
+      const list = await repo.getList(HID)
       const matches = list.filter((x) => x.name === 'חלב')
       expect(matches.length).toBe(1)
     })
 
     it('stores addedBy on the new product', async () => {
-      const p = await repo.addProduct({ name: 'פריט עם שם', categoryId: null, quantity: 1, addedBy: 'אלעד' })
+      const p = await repo.addProduct({ householdId: HID, name: 'פריט עם שם', categoryId: null, quantity: 1, addedBy: 'אלעד' })
       expect(p.addedBy).toBe('אלעד')
     })
 
     it('defaults status to pending', async () => {
-      const p = await repo.addProduct({ name: 'פריט חדש', categoryId: null, quantity: 1, addedBy: null })
+      const p = await repo.addProduct({ householdId: HID, name: 'פריט חדש', categoryId: null, quantity: 1, addedBy: null })
       expect(p.status).toBe('pending')
     })
   })
 
   describe('updateProduct', () => {
     it('updates name', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list[0]
-      const updated = await repo.updateProduct({ id: product.id, name: 'שם חדש' })
+      const updated = await repo.updateProduct({ householdId: HID, id: product.id, name: 'שם חדש' })
       expect(updated.name).toBe('שם חדש')
     })
 
     it('updates quantity', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list[0]
-      const updated = await repo.updateProduct({ id: product.id, quantity: 7 })
+      const updated = await repo.updateProduct({ householdId: HID, id: product.id, quantity: 7 })
       expect(updated.quantity).toBe(7)
     })
 
     it('updates categoryId', async () => {
       const categories = await repo.getCategories()
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list[0]
       const catId = categories[1].id
-      const updated = await repo.updateProduct({ id: product.id, categoryId: catId })
+      const updated = await repo.updateProduct({ householdId: HID, id: product.id, categoryId: catId })
       expect(updated.categoryId).toBe(catId)
     })
 
     it('reflects changes in getList', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list[0]
-      await repo.updateProduct({ id: product.id, name: 'עדכון רשימה' })
-      const after = await repo.getList()
+      await repo.updateProduct({ householdId: HID, id: product.id, name: 'עדכון רשימה' })
+      const after = await repo.getList(HID)
       expect(after.find((p) => p.id === product.id)?.name).toBe('עדכון רשימה')
     })
   })
 
   describe('deleteProduct', () => {
     it('removes the product from the list', async () => {
-      const p = await repo.addProduct({ name: 'למחיקה', categoryId: null, quantity: 1, addedBy: null })
-      const before = await repo.getList()
+      const p = await repo.addProduct({ householdId: HID, name: 'למחיקה', categoryId: null, quantity: 1, addedBy: null })
+      const before = await repo.getList(HID)
       expect(before.some((x) => x.id === p.id)).toBe(true)
 
-      await repo.deleteProduct(p.id)
+      await repo.deleteProduct(HID, p.id)
 
-      const after = await repo.getList()
+      const after = await repo.getList(HID)
       expect(after.some((x) => x.id === p.id)).toBe(false)
     })
   })
 
   describe('setInCart / setUnavailable', () => {
     it('toggles status to in_cart and back to pending', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list.find((p) => p.status === 'pending')!
 
-      const inCart = await repo.setInCart(product.id, true)
+      const inCart = await repo.setInCart(HID, product.id, true)
       expect(inCart.status).toBe('in_cart')
 
-      const backToPending = await repo.setInCart(product.id, false)
+      const backToPending = await repo.setInCart(HID, product.id, false)
       expect(backToPending.status).toBe('pending')
     })
 
     it('toggles status to unavailable and back to pending', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const product = list.find((p) => p.status === 'pending')!
 
-      const unavail = await repo.setUnavailable(product.id, true)
+      const unavail = await repo.setUnavailable(HID, product.id, true)
       expect(unavail.status).toBe('unavailable')
 
-      const backToPending = await repo.setUnavailable(product.id, false)
+      const backToPending = await repo.setUnavailable(HID, product.id, false)
       expect(backToPending.status).toBe('pending')
     })
   })
@@ -134,57 +135,57 @@ describe('ShoppingRepository', () => {
     it('fails when the cart is empty', async () => {
       // Ensure nothing is in cart in a fresh repo
       const freshRepo = makeRepo()
-      const list = await freshRepo.getList()
+      const list = await freshRepo.getList(HID)
       for (const p of list.filter((x) => x.status === 'in_cart')) {
-        await freshRepo.setInCart(p.id, false)
+        await freshRepo.setInCart(HID, p.id, false)
       }
 
       await expect(
-        freshRepo.completePurchase({ completedBy: 'test' })
+        freshRepo.completePurchase({ householdId: HID, completedBy: 'test' })
       ).rejects.toThrow()
     })
 
     it('moves cart items to history and removes them from the list', async () => {
       // Put something in cart
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const pending = list.find((p) => p.status === 'pending')!
-      await repo.setInCart(pending.id, true)
+      await repo.setInCart(HID, pending.id, true)
 
-      const cartItems = (await repo.getList()).filter((p) => p.status === 'in_cart')
+      const cartItems = (await repo.getList(HID)).filter((p) => p.status === 'in_cart')
       expect(cartItems.length).toBeGreaterThan(0)
 
-      await repo.completePurchase({ completedBy: 'test' })
+      await repo.completePurchase({ householdId: HID, completedBy: 'test' })
 
-      const after = await repo.getList()
+      const after = await repo.getList(HID)
       const stillInCart = after.filter((p) => p.status === 'in_cart')
       expect(stillInCart.length).toBe(0)
     })
 
     it('resets unavailable items to pending with carried_over=true', async () => {
       // Ensure there's at least one unavailable item
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const pending = list.find((p) => p.status === 'pending')!
-      await repo.setUnavailable(pending.id, true)
+      await repo.setUnavailable(HID, pending.id, true)
 
       // Need something in cart too
-      const list2 = await repo.getList()
+      const list2 = await repo.getList(HID)
       const cartCandidate = list2.find((p) => p.status === 'pending')!
-      await repo.setInCart(cartCandidate.id, true)
+      await repo.setInCart(HID, cartCandidate.id, true)
 
-      await repo.completePurchase({ completedBy: 'test' })
+      await repo.completePurchase({ householdId: HID, completedBy: 'test' })
 
-      const after = await repo.getList()
+      const after = await repo.getList(HID)
       const carriedOver = after.filter((p) => p.carriedOver)
       expect(carriedOver.length).toBeGreaterThan(0)
       expect(carriedOver.every((p) => p.status === 'pending')).toBe(true)
     })
 
     it('saves the purchase to history with correct item count', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const cartItems = list.filter((p) => p.status === 'in_cart')
       const expectedItems = cartItems.reduce((s, p) => s + p.quantity, 0)
 
-      const purchase = await repo.completePurchase({ completedBy: 'test', store: 'שופרסל' })
+      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test', store: 'שופרסל' })
 
       expect(purchase.totalItems).toBe(expectedItems)
       expect(purchase.store).toBe('שופרסל')
@@ -192,27 +193,29 @@ describe('ShoppingRepository', () => {
     })
 
     it('records prices in purchase items', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const cartItems = list.filter((p) => p.status === 'in_cart')
       const prices = cartItems.map((p) => ({ productId: p.id, unitPrice: 9.9 }))
 
       const purchase = await repo.completePurchase({
+        householdId: HID,
         completedBy: 'test',
         prices,
         totalAmount: 50,
       })
 
-      const details = await repo.getPurchaseById(purchase.id)
+      const details = await repo.getPurchaseById(HID, purchase.id)
       expect(details).not.toBeNull()
       expect(details!.items.every((i) => i.unitPrice === 9.9)).toBe(true)
     })
 
     it('stores totalAmount and totalItems on the purchase', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const cartItems = list.filter((p) => p.status === 'in_cart')
       const totalQty = cartItems.reduce((s, p) => s + p.quantity, 0)
 
       const purchase = await repo.completePurchase({
+        householdId: HID,
         completedBy: 'test',
         totalAmount: 123.45,
       })
@@ -222,20 +225,20 @@ describe('ShoppingRepository', () => {
     })
 
     it('purchase appears in history', async () => {
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       const pending = list.find((p) => p.status === 'pending')!
-      await repo.setInCart(pending.id, true)
+      await repo.setInCart(HID, pending.id, true)
 
-      const purchase = await repo.completePurchase({ completedBy: 'test' })
+      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test' })
 
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
       expect(purchases.some((p) => p.id === purchase.id)).toBe(true)
     })
   })
 
   describe('getPurchaseHistory', () => {
     it('returns purchases newest first', async () => {
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
       expect(purchases.length).toBeGreaterThan(0)
       for (let i = 1; i < purchases.length; i++) {
         expect(purchases[i - 1].purchasedAt.getTime()).toBeGreaterThanOrEqual(
@@ -246,21 +249,21 @@ describe('ShoppingRepository', () => {
 
     it('totalPages is at least 1 even when empty', async () => {
       const freshRepo = makeRepo()
-      const { totalPages } = await freshRepo.getPurchaseHistory({ page: 1 })
+      const { totalPages } = await freshRepo.getPurchaseHistory({ householdId: HID, page: 1 })
       expect(totalPages).toBeGreaterThanOrEqual(1)
     })
   })
 
   describe('getPurchaseById', () => {
     it('returns null for a non-existent id', async () => {
-      const result = await repo.getPurchaseById(999999)
+      const result = await repo.getPurchaseById(HID, 999999)
       expect(result).toBeNull()
     })
 
     it('returns the purchase with its items', async () => {
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
       const purchase = purchases[0]
-      const details = await repo.getPurchaseById(purchase.id)
+      const details = await repo.getPurchaseById(HID, purchase.id)
 
       expect(details).not.toBeNull()
       expect(details!.id).toBe(purchase.id)
@@ -269,8 +272,8 @@ describe('ShoppingRepository', () => {
     })
 
     it('items include productName and quantity', async () => {
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
-      const details = await repo.getPurchaseById(purchases[0].id)
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
+      const details = await repo.getPurchaseById(HID, purchases[0].id)
       for (const item of details!.items) {
         expect(typeof item.productName).toBe('string')
         expect(item.quantity).toBeGreaterThan(0)
@@ -280,59 +283,59 @@ describe('ShoppingRepository', () => {
 
   describe('copyPurchaseToList', () => {
     it('adds all items from a past purchase to the current list', async () => {
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
       const purchase = purchases[0]
-      const details = await repo.getPurchaseById(purchase.id)
+      const details = await repo.getPurchaseById(HID, purchase.id)
       expect(details).not.toBeNull()
 
-      await repo.copyPurchaseToList(purchase.id, 'test')
+      await repo.copyPurchaseToList(HID, purchase.id, 'test')
 
-      const list = await repo.getList()
+      const list = await repo.getList(HID)
       for (const item of details!.items) {
         expect(list.some((p) => p.name === item.productName)).toBe(true)
       }
     })
 
     it('merges quantity when item already exists on the list', async () => {
-      const { purchases } = await repo.getPurchaseHistory({ page: 1 })
-      const details = await repo.getPurchaseById(purchases[0].id)!
+      const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
+      const details = await repo.getPurchaseById(HID, purchases[0].id)!
       const item = details!.items[0]
 
       // Add the item first with quantity 1
-      await repo.addProduct({ name: item.productName, categoryId: null, quantity: 1, addedBy: null })
-      const before = (await repo.getList()).find((p) => p.name === item.productName)!
+      await repo.addProduct({ householdId: HID, name: item.productName, categoryId: null, quantity: 1, addedBy: null })
+      const before = (await repo.getList(HID)).find((p) => p.name === item.productName)!
       const beforeQty = before.quantity
 
       // Copy should merge, not duplicate
-      await repo.copyPurchaseToList(purchases[0].id, 'test')
-      const after = (await repo.getList()).filter((p) => p.name === item.productName)
+      await repo.copyPurchaseToList(HID, purchases[0].id, 'test')
+      const after = (await repo.getList(HID)).filter((p) => p.name === item.productName)
       expect(after.length).toBe(1)
       expect(after[0].quantity).toBe(beforeQty + item.quantity)
     })
 
     it('throws for a non-existent purchase id', async () => {
-      await expect(repo.copyPurchaseToList(999999, null)).rejects.toThrow()
+      await expect(repo.copyPurchaseToList(HID, 999999, null)).rejects.toThrow()
     })
   })
 
   describe('getProductSuggestions', () => {
     it('returns suggestions matching the query', async () => {
-      const suggestions = await repo.getProductSuggestions('חלב')
+      const suggestions = await repo.getProductSuggestions(HID, 'חלב')
       expect(suggestions.some((s) => s.name.includes('חלב'))).toBe(true)
     })
 
     it('returns empty array for no match', async () => {
-      const suggestions = await repo.getProductSuggestions('xyzxyzxyz')
+      const suggestions = await repo.getProductSuggestions(HID, 'xyzxyzxyz')
       expect(suggestions.length).toBe(0)
     })
 
     it('returns empty array for empty query', async () => {
-      const suggestions = await repo.getProductSuggestions('')
+      const suggestions = await repo.getProductSuggestions(HID, '')
       expect(suggestions.length).toBe(0)
     })
 
     it('each suggestion has name and categoryId', async () => {
-      const suggestions = await repo.getProductSuggestions('חלב')
+      const suggestions = await repo.getProductSuggestions(HID, 'חלב')
       for (const s of suggestions) {
         expect(typeof s.name).toBe('string')
         // categoryId may be null but must be present
@@ -343,12 +346,12 @@ describe('ShoppingRepository', () => {
 
   describe('getSpendingSummary', () => {
     it('returns monthly spending data', async () => {
-      const summary = await repo.getSpendingSummary({ months: 6 })
+      const summary = await repo.getSpendingSummary({ householdId: HID, months: 6 })
       expect(Array.isArray(summary)).toBe(true)
     })
 
     it('each entry has month in YYYY-MM format and a numeric total', async () => {
-      const summary = await repo.getSpendingSummary({ months: 6 })
+      const summary = await repo.getSpendingSummary({ householdId: HID, months: 6 })
       for (const entry of summary) {
         expect(entry.month).toMatch(/^\d{4}-\d{2}$/)
         expect(typeof entry.total).toBe('number')
@@ -358,29 +361,29 @@ describe('ShoppingRepository', () => {
 
     it('excludes purchases outside the month window', async () => {
       // With months=0, nothing should be returned (no purchases in the last 0 months)
-      const summary = await repo.getSpendingSummary({ months: 0 })
+      const summary = await repo.getSpendingSummary({ householdId: HID, months: 0 })
       expect(summary.length).toBe(0)
     })
   })
 
   describe('getListVersion', () => {
     it('returns a string', async () => {
-      const v = await repo.getListVersion()
+      const v = await repo.getListVersion(HID)
       expect(typeof v).toBe('string')
     })
 
     it('changes after a mutation', async () => {
-      const v1 = await repo.getListVersion()
-      const list = await repo.getList()
-      await repo.setInCart(list[0].id, true)
-      const v2 = await repo.getListVersion()
+      const v1 = await repo.getListVersion(HID)
+      const list = await repo.getList(HID)
+      await repo.setInCart(HID, list[0].id, true)
+      const v2 = await repo.getListVersion(HID)
       expect(v2).not.toBe(v1)
     })
 
     it('changes after adding a product', async () => {
-      const v1 = await repo.getListVersion()
-      await repo.addProduct({ name: 'פריט גרסה', categoryId: null, quantity: 1, addedBy: null })
-      const v2 = await repo.getListVersion()
+      const v1 = await repo.getListVersion(HID)
+      await repo.addProduct({ householdId: HID, name: 'פריט גרסה', categoryId: null, quantity: 1, addedBy: null })
+      const v2 = await repo.getListVersion(HID)
       expect(v2).not.toBe(v1)
     })
   })

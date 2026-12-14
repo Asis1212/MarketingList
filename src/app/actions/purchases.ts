@@ -9,12 +9,18 @@ import {
 } from '@/lib/validations'
 import type { ActionResult, Purchase } from '@/lib/types'
 
+async function requireSession() {
+  const session = await verifySession()
+  if (!session || !session.householdId) return null
+  return session as typeof session & { householdId: number }
+}
+
 export async function completePurchase(params: {
   totalAmount?: number | null
   store?: string | null
   prices?: { productId: number; unitPrice: number }[]
 }): Promise<ActionResult<Purchase>> {
-  const session = await verifySession()
+  const session = await requireSession()
   if (!session) return { success: false, error: 'לא מחובר' }
 
   const parsed = completePurchaseSchema.safeParse(params)
@@ -25,6 +31,7 @@ export async function completePurchase(params: {
     const repo = await getRepo()
     const purchase = await repo.completePurchase({
       ...parsed.data,
+      householdId: session.householdId,
       completedBy: session.name,
     })
     revalidatePath('/')
@@ -37,7 +44,7 @@ export async function completePurchase(params: {
 }
 
 export async function copyPurchaseToList(id: number): Promise<ActionResult<void>> {
-  const session = await verifySession()
+  const session = await requireSession()
   if (!session) return { success: false, error: 'לא מחובר' }
 
   const parsed = copyPurchaseToListSchema.safeParse({ id })
@@ -46,7 +53,7 @@ export async function copyPurchaseToList(id: number): Promise<ActionResult<void>
   }
   try {
     const repo = await getRepo()
-    await repo.copyPurchaseToList(parsed.data.id, session.name)
+    await repo.copyPurchaseToList(session.householdId, parsed.data.id, session.name)
     revalidatePath('/')
     return { success: true, data: undefined }
   } catch {

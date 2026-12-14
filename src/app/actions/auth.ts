@@ -1,32 +1,157 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { timingSafeEqual } from 'crypto'
-import { signSession, setSessionCookie, clearSessionCookie } from '@/lib/auth'
+import {
+  signSession,
+  setSessionCookie,
+  clearSessionCookie,
+  hashPassword,
+  verifyPassword,
+  verifySession,
+} from '@/lib/auth'
+import { getAuthRepo } from '@/lib/repo'
+import { z } from 'zod'
+import type { ActionResult } from '@/lib/types'
 
-export async function login(formData: FormData): Promise<{ error: string } | never> {
-  const password = String(formData.get('password') ?? '')
-  const name = String(formData.get('name') ?? '').trim()
+const registerSchema = z.object({
+  email: z.string().email('כתובת מייל לא תקינה').toLowerCase(),
+  password: z.string().min(6, 'הסיסמה חייבת להכיל לפחות 6 תווים'),
+  displayName: z.string().min(1, 'נא להזין שם תצוגה').max(50),
+})
 
-  if (!name) return { error: 'נא להזין שם תצוגה' }
+const loginSchema = z.object({
+  email: z.string().email('כתובת מייל לא תקינה').toLowerCase(),
+  password: z.string().min(1, 'נא להזין סיסמה'),
+})
 
-  const appPassword = process.env.APP_PASSWORD ?? ''
-  if (!appPassword) return { error: 'APP_PASSWORD is not configured' }
+export async function register(
+  formData: FormData
+): Promise<{ error: string } | never> {
+  const parsed = registerSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+    displayName: formData.get('displayName'),
+  })
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
 
-  // Constant-time comparison to prevent timing attacks
-  const a = Buffer.from(password)
-  const b = Buffer.from(appPassword)
-  const match =
-    a.length === b.length && timingSafeEqual(a, b)
+  const authRepo = await getAuthRepo()
+  const existing = await authRepo.getUserByEmail(parsed.data.email)
+  if (existing) return { error: 'כתובת המייל כבר קיימת במערכת' }
 
-  if (!match) return { error: 'סיסמה שגויה' }
+  const passwordHash = await hashPassword(parsed.data.password)
+  const user = await authRepo.createUser({
+    email: parsed.data.email,
+    passwordHash,
+    displayName: parsed.data.displayName,
+  })
 
-  const token = await signSession({ name })
+  // Session without householdId — middleware redirects to /onboarding
+  const token = await signSession({ userId: user.id, householdId: null, name: user.displayName })
   await setSessionCookie(token)
-  redirect('/')
+  redirect('/onboarding')
+}
+
+export async function login(
+  formData: FormData
+): Promise<{ error: string } | never> {
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+  })
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
+
+  const authRepo = await getAuthRepo()
+  const user = await authRepo.getUserByEmail(parsed.data.email)
+  if (!user) return { error: 'מייל או סיסמה שגויים' }
+
+  const match = await verifyPassword(parsed.data.password, user.passwordHash)
+  if (!match) return { error: 'מייל או סיסמה שגויים' }
+
+  const householdId = await authRepo.getUserHouseholdId(user.id)
+  const token = await signSession({ userId: user.id, householdId, name: user.displayName })
+  await setSessionCookie(token)
+  redirect(householdId ? '/' : '/onboarding')
 }
 
 export async function logout(): Promise<never> {
   await clearSessionCookie()
   redirect('/login')
+}
+
+function generateCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let code = ''
+  for (let i = 0; i < 6; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return code
+}
+
+export async function createInvite(): Promise<ActionResult<{ code: string }>> {
+  const session = await verifySession()
+  if (!session || !session.householdId) return { success: false, error: 'לא מחובר' }
+
+  const authRepo = await getAuthRepo()
+  const code = generateCode()
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  await authRepo.createInvite({
+    householdId: session.householdId,
+    createdBy: session.userId,
+    code,
+    expiresAt,
+  })
+  return { success: true, data: { code } }
+}
+
+export async function createHousehold(): Promise<{ error: string } | never> {
+  const session = await verifySession()
+  if (!session) return { error: 'לא מחובר' }
+
+  const authRepo = await getAuthRepo()
+  const household = await authRepo.createHousehold()
+  await authRepo.addHouseholdMember({
+    householdId: household.id,
+    userId: session.userId,
+    role: 'owner',
+  })
+
+  const token = await signSession({
+    userId: session.userId,
+    householdId: household.id,
+    name: session.name,
+  })
+  await setSessionCookie(token)
+  redirect('/')
+}
+
+export async function joinHousehold(
+  formData: FormData
+): Promise<{ error: string } | never> {
+  const session = await verifySession()
+  if (!session) return { error: 'לא מחובר' }
+
+  const code = String(formData.get('code') ?? '').trim().toUpperCase()
+  if (!code) return { error: 'נא להזין קוד הזמנה' }
+
+  const authRepo = await getAuthRepo()
+  const result = await authRepo.redeemInvite({ code, usedBy: session.userId })
+  if (!result) return { error: 'הקוד לא תקין או שפג תוקפו' }
+
+  await authRepo.addHouseholdMember({
+    householdId: result.householdId,
+    userId: session.userId,
+    role: 'member',
+  })
+
+  const token = await signSession({
+    userId: session.userId,
+    householdId: result.householdId,
+    name: session.name,
+  })
+  await setSessionCookie(token)
+  redirect('/')
 }

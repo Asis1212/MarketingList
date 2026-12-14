@@ -1,4 +1,4 @@
-import type { ShoppingRepository } from './types'
+import type { ShoppingRepository, AuthRepository } from './types'
 import type {
   Category,
   Product,
@@ -7,13 +7,14 @@ import type {
   PurchaseWithItems,
   ProductSuggestion,
   MonthlySpending,
+  User,
+  Household,
+  HouseholdMember,
 } from '@/lib/types'
 import type { CompletePurchaseInput } from '@/lib/validations'
 import { SEED_CATEGORIES } from '@/lib/seed-data'
 
 const PAGE_SIZE = 20
-
-// ── Seed helpers (pure, return fresh data each call) ────────────────────────
 
 function makeCategories(): Category[] {
   return SEED_CATEGORIES.map((c, i) => ({
@@ -165,8 +166,6 @@ function makePurchases(): { purchases: Purchase[]; items: PurchaseItem[] } {
   return { purchases, items }
 }
 
-// ── Implementation ───────────────────────────────────────────────────────────
-
 export class MockRepository implements ShoppingRepository {
   private categories: Category[]
   private products: Product[]
@@ -195,7 +194,7 @@ export class MockRepository implements ShoppingRepository {
     return p
   }
 
-  async getList(): Promise<Product[]> {
+  async getList(_householdId: number): Promise<Product[]> {
     return this.products.map((p) => ({ ...p }))
   }
 
@@ -204,6 +203,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async addProduct(params: {
+    householdId: number
     name: string
     categoryId: number | null
     quantity: number
@@ -235,6 +235,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async updateProduct(params: {
+    householdId: number
     id: number
     name?: string
     categoryId?: number | null
@@ -249,14 +250,14 @@ export class MockRepository implements ShoppingRepository {
     return { ...product }
   }
 
-  async deleteProduct(id: number): Promise<void> {
+  async deleteProduct(_householdId: number, id: number): Promise<void> {
     const idx = this.products.findIndex((p) => p.id === id)
     if (idx === -1) throw new Error(`Product ${id} not found`)
     this.products.splice(idx, 1)
     this.mutationCounter++
   }
 
-  async setInCart(id: number, value: boolean): Promise<Product> {
+  async setInCart(_householdId: number, id: number, value: boolean): Promise<Product> {
     const product = this.findProduct(id)
     product.status = value ? 'in_cart' : 'pending'
     product.updatedAt = new Date()
@@ -264,7 +265,7 @@ export class MockRepository implements ShoppingRepository {
     return { ...product }
   }
 
-  async setUnavailable(id: number, value: boolean): Promise<Product> {
+  async setUnavailable(_householdId: number, id: number, value: boolean): Promise<Product> {
     const product = this.findProduct(id)
     product.status = value ? 'unavailable' : 'pending'
     product.updatedAt = new Date()
@@ -273,7 +274,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async completePurchase(
-    params: CompletePurchaseInput & { completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string }
   ): Promise<Purchase> {
     const cartItems = this.products.filter((p) => p.status === 'in_cart')
     if (cartItems.length === 0) {
@@ -307,13 +308,11 @@ export class MockRepository implements ShoppingRepository {
       })
     }
 
-    // Remove cart items from active list
     for (const item of cartItems) {
       const idx = this.products.findIndex((p) => p.id === item.id)
       if (idx !== -1) this.products.splice(idx, 1)
     }
 
-    // Reset unavailable items to pending with carried_over = true
     for (const product of this.products) {
       if (product.status === 'unavailable') {
         product.status = 'pending'
@@ -326,6 +325,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async getPurchaseHistory(params: {
+    householdId: number
     page: number
   }): Promise<{ purchases: Purchase[]; totalPages: number }> {
     const sorted = [...this.purchasesStore].sort(
@@ -339,7 +339,7 @@ export class MockRepository implements ShoppingRepository {
     }
   }
 
-  async getPurchaseById(id: number): Promise<PurchaseWithItems | null> {
+  async getPurchaseById(_householdId: number, id: number): Promise<PurchaseWithItems | null> {
     const purchase = this.purchasesStore.find((p) => p.id === id)
     if (!purchase) return null
     const items = this.purchaseItemsStore
@@ -348,7 +348,7 @@ export class MockRepository implements ShoppingRepository {
     return { ...purchase, items }
   }
 
-  async copyPurchaseToList(id: number, addedBy: string | null): Promise<void> {
+  async copyPurchaseToList(_householdId: number, id: number, addedBy: string | null): Promise<void> {
     const purchase = this.purchasesStore.find((p) => p.id === id)
     if (!purchase) throw new Error(`Purchase ${id} not found`)
     const items = this.purchaseItemsStore.filter((i) => i.purchaseId === id)
@@ -377,7 +377,7 @@ export class MockRepository implements ShoppingRepository {
     }
   }
 
-  async getProductSuggestions(query: string): Promise<ProductSuggestion[]> {
+  async getProductSuggestions(_householdId: number, query: string): Promise<ProductSuggestion[]> {
     if (!query) return []
     const lower = query.toLowerCase()
     const names = new Map<
@@ -410,11 +410,12 @@ export class MockRepository implements ShoppingRepository {
     })
   }
 
-  async getListVersion(): Promise<string> {
+  async getListVersion(_householdId: number): Promise<string> {
     return String(this.mutationCounter)
   }
 
   async getSpendingSummary(params: {
+    householdId: number
     months: number
   }): Promise<MonthlySpending[]> {
     const cutoff = new Date()
@@ -431,5 +432,79 @@ export class MockRepository implements ShoppingRepository {
     return Array.from(byMonth.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([month, total]) => ({ month, total }))
+  }
+}
+
+export class MockAuthRepository implements AuthRepository {
+  private users: (User & { passwordHash: string })[] = []
+  private households: Household[] = []
+  private members: HouseholdMember[] = []
+  private invites: { id: number; householdId: number; createdBy: number; code: string; expiresAt: Date; usedBy: number | null }[] = []
+  private nextUserId = 1
+  private nextHouseholdId = 1
+  private nextMemberId = 1
+  private nextInviteId = 1
+
+  async createUser(params: { email: string; passwordHash: string; displayName: string }): Promise<User> {
+    const user: User & { passwordHash: string } = {
+      id: this.nextUserId++,
+      email: params.email,
+      passwordHash: params.passwordHash,
+      displayName: params.displayName,
+      createdAt: new Date(),
+    }
+    this.users.push(user)
+    return { id: user.id, email: user.email, displayName: user.displayName, createdAt: user.createdAt }
+  }
+
+  async getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
+    return this.users.find((u) => u.email === email) ?? null
+  }
+
+  async createHousehold(name?: string): Promise<Household> {
+    const household: Household = {
+      id: this.nextHouseholdId++,
+      name: name ?? null,
+      createdAt: new Date(),
+    }
+    this.households.push(household)
+    return household
+  }
+
+  async addHouseholdMember(params: { householdId: number; userId: number; role: 'owner' | 'member' }): Promise<void> {
+    const user = this.users.find((u) => u.id === params.userId)
+    this.members.push({
+      id: this.nextMemberId++,
+      householdId: params.householdId,
+      userId: params.userId,
+      role: params.role,
+      joinedAt: new Date(),
+      user: { displayName: user?.displayName ?? '', email: user?.email ?? '' },
+    })
+  }
+
+  async getHouseholdById(id: number): Promise<Household | null> {
+    return this.households.find((h) => h.id === id) ?? null
+  }
+
+  async getHouseholdMembers(householdId: number): Promise<HouseholdMember[]> {
+    return this.members.filter((m) => m.householdId === householdId)
+  }
+
+  async createInvite(params: { householdId: number; createdBy: number; code: string; expiresAt: Date }): Promise<void> {
+    this.invites.push({ id: this.nextInviteId++, ...params, usedBy: null })
+  }
+
+  async redeemInvite(params: { code: string; usedBy: number }): Promise<{ householdId: number } | null> {
+    const invite = this.invites.find(
+      (i) => i.code === params.code && !i.usedBy && i.expiresAt > new Date()
+    )
+    if (!invite) return null
+    invite.usedBy = params.usedBy
+    return { householdId: invite.householdId }
+  }
+
+  async getUserHouseholdId(userId: number): Promise<number | null> {
+    return this.members.find((m) => m.userId === userId)?.householdId ?? null
   }
 }

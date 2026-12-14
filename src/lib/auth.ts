@@ -1,8 +1,10 @@
 import { SignJWT, jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
+import bcrypt from 'bcryptjs'
 
 const COOKIE_NAME = 'session'
 const EXPIRY = '90d'
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS ?? '10')
 
 function getSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET
@@ -11,11 +13,25 @@ function getSecret(): Uint8Array {
 }
 
 export interface SessionPayload {
+  userId: number
+  householdId: number | null
   name: string
 }
 
+export async function hashPassword(plain: string): Promise<string> {
+  return bcrypt.hash(plain, BCRYPT_ROUNDS)
+}
+
+export async function verifyPassword(plain: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(plain, hash)
+}
+
 export async function signSession(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ name: payload.name })
+  return new SignJWT({
+    userId: payload.userId,
+    householdId: payload.householdId,
+    name: payload.name,
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(EXPIRY)
@@ -28,8 +44,13 @@ export async function verifySession(): Promise<SessionPayload | null> {
     const token = cookieStore.get(COOKIE_NAME)?.value
     if (!token) return null
     const { payload } = await jwtVerify(token, getSecret())
+    if (typeof payload.userId !== 'number') return null
     if (typeof payload.name !== 'string') return null
-    return { name: payload.name }
+    return {
+      userId: payload.userId,
+      householdId: typeof payload.householdId === 'number' ? payload.householdId : null,
+      name: payload.name,
+    }
   } catch {
     return null
   }
@@ -41,7 +62,7 @@ export async function setSessionCookie(token: string): Promise<void> {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 60 * 60 * 24 * 90, // 90 days in seconds
+    maxAge: 60 * 60 * 24 * 90,
     path: '/',
   })
 }

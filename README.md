@@ -16,8 +16,8 @@ Create `.env.development.local` (local) or set these in Vercel:
 ```
 DATA_SOURCE=db          # mock | db
 DATABASE_URL=           # Neon pooled connection string (-pooler host)
-APP_PASSWORD=           # Shared login password
 SESSION_SECRET=         # ≥32 random chars — signs the session cookie
+# BCRYPT_ROUNDS=10      # optional, defaults to 10
 ```
 
 See `.env.example` for a template.
@@ -42,7 +42,7 @@ git clone <repo>
 cd <repo>
 npm install
 cp .env.example .env.development.local
-# Fill in DATABASE_URL, APP_PASSWORD, SESSION_SECRET, DATA_SOURCE=db
+# Fill in DATABASE_URL, SESSION_SECRET, DATA_SOURCE=db
 npm run db:migrate
 npm run db:seed
 npm run dev
@@ -53,9 +53,10 @@ npm run dev
 1. Push the repo to GitHub.
 2. Import the project in Vercel.
 3. Connect the Neon integration (Storage → Neon) — this sets `DATABASE_URL` automatically.
-4. Set `APP_PASSWORD`, `SESSION_SECRET`, `DATA_SOURCE=db` in Vercel → Settings → Environment Variables.
-5. Apply the migration and seed on the production Neon branch (run `db:migrate` and `db:seed` locally pointing at the production `DATABASE_URL`).
-6. Redeploy.
+4. Set `SESSION_SECRET`, `DATA_SOURCE=db` in Vercel → Settings → Environment Variables.
+5. Apply the migrations on the production Neon branch (`db:migrate`) and seed (`db:seed`).
+6. Run the household backfill if migrating from an older version: `npx tsx src/db/migrate-households.ts`.
+7. Redeploy.
 
 ## Database schema
 

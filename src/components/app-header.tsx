@@ -1,13 +1,17 @@
 import Link from 'next/link'
 import { ShoppingCart, History } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { LogoutButton } from '@/components/logout-button'
+import { UserMenu } from '@/components/user-menu'
+import { verifySession } from '@/lib/auth'
 
 interface AppHeaderProps {
   activePath: string
 }
 
-export function AppHeader({ activePath }: AppHeaderProps) {
+export async function AppHeader({ activePath }: AppHeaderProps) {
+  const session = await verifySession()
+  const displayName = session?.name ?? ''
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
@@ -45,11 +49,9 @@ export function AppHeader({ activePath }: AppHeaderProps) {
               היסטוריה
             </Link>
           </nav>
-          <LogoutButton />
+          <UserMenu displayName={displayName} />
         </div>
       </div>
     </header>
   )
 }
-
-

@@ -24,13 +24,13 @@ The two implementations must behave the same way, since switching to Neon should
 
 ## Tech Stack
 - **Framework:** Next.js 15 (App Router), TypeScript (strict mode)
-- **Database:** Neon (serverless Postgres, free tier), connected through the Vercel integration after the first deployment (PLAN.md Phase 6)
+- **Database:** Neon (serverless Postgres, free tier), connected through the Vercel integration
   - Driver: `@neondatabase/serverless`
   - Use `drizzle-orm/neon-http` for reads and single-statement writes
   - Use `drizzle-orm/neon-serverless` (WebSocket `Pool`) **only** where an interactive transaction is required (`completePurchase`). The HTTP driver does not support interactive transactions.
-  - Local dev (from Phase 6): a separate Neon branch (`dev`), not the production branch
+  - Local dev uses a separate Neon branch (`dev`), not the production branch
 - **ORM:** Drizzle ORM + drizzle-kit (migrations + seed)
-- **Auth:** shared password + signed session cookie (`jose`), see the Auth section
+- **Auth:** per-user email/password accounts, signed session cookie (`jose`), see the Auth section
 - **Styling/UI:** Tailwind CSS + shadcn/ui, lucide-react icons, sonner for toasts
 - **Validation:** Zod (shared between client and server)
 - **Deployment:** Vercel
@@ -38,20 +38,59 @@ The two implementations must behave the same way, since switching to Neon should
 ## Environment Variables
 ```
 DATA_SOURCE=mock     # mock | db
-DATABASE_URL=        # Neon pooled connection string (-pooler host), from Phase 6
-APP_PASSWORD=        # shared login password
+DATABASE_URL=        # Neon pooled connection string (-pooler host)
 SESSION_SECRET=      # ≥32 random chars, signs the session cookie
+# BCRYPT_ROUNDS=10   # optional, defaults to 10
 ```
 
 ## Auth
-- Single shared password (`APP_PASSWORD`). There are no user accounts.
-- `/login` page asks for the password and an optional display name (e.g. "אלעד"), so the app can show who added an item
-- On success, set an httpOnly, secure, sameSite=lax cookie holding a JWT signed with `SESSION_SECRET`, with a 90-day expiry and a `name` claim
-- `middleware.ts` protects every route except `/login` and static assets
+- Per-user accounts: email + password. No email verification required.
+- Passwords are hashed with bcrypt (10 rounds). Use `bcryptjs`.
+- Users belong to a **household** — a shared account that owns the shopping list and history.
+- `/register` creates a user and redirects to `/onboarding` where the user either creates a new household or joins one with a 6-char invite code.
+- `/login` takes email + password, verifies bcrypt hash, sets the session cookie.
+- On success, set an httpOnly, secure, sameSite=lax cookie holding a JWT signed with `SESSION_SECRET`, with a 90-day expiry and claims: `userId`, `householdId`, `name`.
+- `middleware.ts` protects every route except `/login`, `/register`, and static assets. Redirects to `/onboarding` when session has no `householdId`.
 - Every Server Action checks the session again. Middleware alone is not enough.
-- Compare passwords with a constant-time comparison
+- Invite codes: 6-char alphanumeric, stored in `household_invites`, expire after 7 days. Only the household owner can generate one. `/settings` page shows the code and household members.
 
 ## Data Model (Postgres)
+
+### `users`
+| column        | type                | notes                         |
+|---------------|---------------------|-------------------------------|
+| id            | integer identity PK |                               |
+| email         | text                | unique, not null              |
+| password_hash | text                | bcrypt hash, not null         |
+| display_name  | text                | shown as "added by", not null |
+| created_at    | timestamptz         | default now()                 |
+
+### `households`
+| column     | type                | notes         |
+|------------|---------------------|---------------|
+| id         | integer identity PK |               |
+| name       | text                | nullable      |
+| created_at | timestamptz         | default now() |
+
+### `household_members`
+| column       | type                | notes                                 |
+|--------------|---------------------|---------------------------------------|
+| id           | integer identity PK |                                       |
+| household_id | integer             | FK → households.id, on delete cascade |
+| user_id      | integer             | FK → users.id, on delete cascade      |
+| role         | text                | `'owner' \| 'member'`, not null       |
+| joined_at    | timestamptz         | default now()                         |
+| unique(household_id, user_id) |      |                                       |
+
+### `household_invites`
+| column       | type                | notes                                       |
+|--------------|---------------------|---------------------------------------------|
+| id           | integer identity PK |                                             |
+| household_id | integer             | FK → households.id, on delete cascade       |
+| code         | text                | 6-char alphanumeric, unique, not null       |
+| created_by   | integer             | FK → users.id                               |
+| expires_at   | timestamptz         | 7 days after creation                       |
+| used_by      | integer             | FK → users.id, nullable — set when redeemed |
 
 ### `categories`
 | column     | type                 | notes             |
@@ -62,29 +101,31 @@ SESSION_SECRET=      # ≥32 random chars, signs the session cookie
 | sort_order | integer              | display order     |
 
 ### `products` — the active shopping list
-| column       | type                 | notes                                                   |
-|--------------|----------------------|---------------------------------------------------------|
-| id           | integer identity PK  |                                                         |
-| name         | text                 | not null                                                |
-| category_id  | integer              | FK → categories.id                                      |
-| quantity     | integer              | default 1, check ≥ 1                                    |
+| column       | type                  | notes                                                    |
+|--------------|-----------------------|----------------------------------------------------------|
+| id           | integer identity PK   |                                                          |
+| household_id | integer               | FK → households.id, not null                             |
+| name         | text                  | not null                                                 |
+| category_id  | integer               | FK → categories.id                                       |
+| quantity     | integer               | default 1, check ≥ 1                                     |
 | status       | `product_status` enum | `'pending' \| 'in_cart' \| 'unavailable'`, default `'pending'` |
-| carried_over | boolean              | true if unavailable on the previous trip                |
-| added_by     | text                 | display name from the session                           |
-| created_at   | timestamptz          | default now()                                           |
-| updated_at   | timestamptz          | used for sync between the two users                     |
+| carried_over | boolean               | true if unavailable on the previous trip                 |
+| added_by     | text                  | display name from the session                            |
+| created_at   | timestamptz           | default now()                                            |
+| updated_at   | timestamptz           | used for sync between the two users                      |
 
 "In cart" and "not available" are values of a single `status` field, not two booleans, because an item can't be both.
 
 ### `purchases` — history header
-| column       | type                 | notes                                    |
-|--------------|----------------------|------------------------------------------|
-| id           | integer identity PK  |                                          |
-| purchased_at | timestamptz          | default now()                            |
-| total_items  | integer              |                                          |
-| total_amount | numeric(10,2)        | nullable, receipt total in ₪             |
-| store        | text                 | nullable, e.g. "שופרסל"                  |
-| completed_by | text                 | display name                             |
+| column       | type                | notes                        |
+|--------------|---------------------|------------------------------|
+| id           | integer identity PK |                              |
+| household_id | integer             | FK → households.id, not null |
+| purchased_at | timestamptz         | default now()                |
+| total_items  | integer             |                              |
+| total_amount | numeric(10,2)       | nullable, receipt total in ₪ |
+| store        | text                | nullable, e.g. "שופרסל"      |
+| completed_by | text                | display name                 |
 
 ### `purchase_items` — history lines
 | column        | type                 | notes                                    |
@@ -142,7 +183,10 @@ Use **Server Actions** for mutations (`src/app/actions/*.ts`) and server-side da
 ## Client Side
 
 ### Pages
-- `/login` — password + display name
+- `/login` — email + password
+- `/register` — email, display name, password, confirm-password
+- `/onboarding` — create a new household or enter a 6-char invite code to join one
+- `/settings` — household invite code, household members, logout
 - `/` — **Shopping list** (main screen)
   - Items grouped by category (ordered by `sort_order`), collapsible sections
   - Each row: name, quantity stepper, "in cart" checkbox, "not available" button, delete via swipe or menu, and a small "added by" label
@@ -178,6 +222,9 @@ Use **Server Actions** for mutations (`src/app/actions/*.ts`) and server-side da
 src/
   app/
     login/page.tsx
+    register/page.tsx
+    onboarding/page.tsx
+    settings/page.tsx
     page.tsx                 # shopping list
     history/page.tsx
     history/[id]/page.tsx
@@ -199,14 +246,14 @@ src/
     auth.ts                  # session sign/verify helpers
     data/                    # read functions (call getRepo())
     repo/
-      types.ts               # ShoppingRepository interface
-      mock-repo.ts           # in-memory, until Phase 6
+      types.ts               # ShoppingRepository + AuthRepository interfaces
+      mock-repo.ts           # in-memory, used for tests
       db-repo.ts             # Drizzle + Neon, all DB logic lives here
-      index.ts               # getRepo()
+      index.ts               # getRepo(), getAuthRepo()
     seed-data.ts             # category list, shared by mock repo + DB seed
     types.ts
     validations.ts           # zod schemas
-tests/                       # vitest; the same repo test suite runs against the mock repo, and from Phase 6 also against the Neon dev branch
+tests/                       # vitest
 drizzle/                     # generated migrations
 ```
 

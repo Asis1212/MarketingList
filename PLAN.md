@@ -7,11 +7,11 @@ Rules for working with this file are in `CLAUDE.md` → "Working with PLAN.md".
 
 **Legend:** `[ ]` not started · `[~]` in progress · `[x]` done and verified · `[!]` blocked (see Log) · 👤 user step · 🛑 checkpoint (stop and wait for approval)
 
-**Order:** frontend on mock data first → auth → deploy to Vercel → Neon → sync and PWA. Do not connect Neon before Phase 6.
+**Order:** frontend on mock data first → auth → deploy to Vercel → Neon → sync and PWA → user accounts and households.
 
 ## Status
-- **Current phase:** Phase 8 — Final Check (complete)
-- **Current step:** 🛑 Checkpoint 8
+- **Current phase:** Phase 9 — User Accounts and Households (complete, pending user step 9.22)
+- **Current step:** 9.22 (👤 user step)
 - **Blockers:** none
 
 ---
@@ -132,6 +132,57 @@ Done before deployment so the public URL is never left open.
 
 ---
 
+## Phase 9 — User Accounts and Households
+Replace the shared-password auth with per-user email/password accounts. Users belong to a **household** — a shared account that owns the shopping list and history. Two users in the same household see the same data.
+
+### 9A — Database: users, households, invites
+- [x] 9.1 `db/schema.ts`: add `users`, `households`, `household_members`, `household_invites` tables and `household_id` FK on `products` and `purchases` — full column definitions are in CLAUDE.md → "Data Model". Keep the old auth working until step 9.9.
+- [x] 9.2 Generate and apply the migration on the **dev** Neon branch; write an idempotent migration script (`db/migrate-households.ts`) that:
+  - inserts a `default` household
+  - assigns all existing `products` and `purchases` rows to that household
+  - does nothing if the `household_id` column is already populated
+- [x] 9.3 Update `db/schema.ts` to make `household_id` NOT NULL on `products` and `purchases` after the migration backfill (new migration). Generate and apply.
+
+### 9B — Repository layer
+- [x] 9.4 `src/lib/repo/types.ts`: add `householdId: number` to every method that reads or writes user-scoped data (`getList`, `addProduct`, `updateProduct`, `deleteProduct`, `setInCart`, `setUnavailable`, `completePurchase`, `getPurchaseHistory`, `getPurchaseById`, `copyPurchaseToList`, `getListVersion`, `getProductSuggestions`, `getSpendingSummary`). Add a new `AuthRepository` interface (can live in the same file) with: `createUser`, `getUserByEmail`, `createHousehold`, `addHouseholdMember`, `createInvite`, `redeemInvite`, `getHouseholdById`.
+- [x] 9.5 `src/lib/repo/db-repo.ts`: implement all the new `AuthRepository` methods. Update all existing methods to filter and write by `household_id`.
+- [x] 9.6 `src/lib/repo/mock-repo.ts`: update all method signatures to accept `householdId` (just ignore it in the mock — it already has one fixed household worth of data). Add stub implementations for `AuthRepository` methods for test coverage.
+- [x] 9.7 `src/lib/repo/index.ts`: export `getAuthRepo()` returning the DB auth repo (no mock equivalent needed since tests don't cover auth flows).
+
+### 9C — Auth helpers
+- [x] 9.8 Install `bcryptjs` and `@types/bcryptjs`. `src/lib/auth.ts`: add `hashPassword(plain)` and `verifyPassword(plain, hash)` using bcrypt with 10 rounds. Update `SessionPayload` to include `userId: number` and `householdId: number` alongside `name`. Update `signSession` and `verifySession` accordingly.
+- [x] 9.9 `src/app/actions/auth.ts`: replace the `login` action (was: compare against `APP_PASSWORD`) with:
+  - `register(email, password, displayName)` — creates user + household, signs session
+  - `login(email, password)` — looks up user, verifies password, signs session
+  - `logout` — unchanged
+  - `createInvite()` — requires session with a valid householdId, generates a 6-char alphanumeric code, stores it in `household_invites` with a 7-day expiry, returns the code
+  - `joinHousehold(code)` — validates the invite, adds the current user to the household, updates their session cookie with the new `householdId`
+- [x] 9.10 `src/middleware.ts`: update to redirect to `/login` when there is no valid session; also redirect to `/onboarding` when session has no `householdId` (user registered but hasn't created or joined a household yet).
+
+### 9D — Server Actions and data functions
+- [x] 9.11 All actions in `actions/products.ts` and `actions/purchases.ts`: replace the old `verifySession()` check with one that extracts `householdId` from the session and passes it to the repo. Remove any reference to `APP_PASSWORD`.
+- [x] 9.12 All data functions in `lib/data/`: same — extract `householdId` from the session and pass it to the repo.
+- [x] 9.13 `/api/list-version`: update to pass `householdId` from the session when calling `getListVersion`.
+
+### 9E — UI
+- [x] 9.14 `/login` page: replace the password + display name form with an email + password form. Add a "Register" link.
+- [x] 9.15 `/register` page: email, display name, password, confirm-password form. On success, the user is logged in and redirected to `/onboarding`.
+- [x] 9.16 `/onboarding` page (new): two options:
+  - "Create a new household" — calls `createHousehold`, updates session, redirects to `/`
+  - "Join an existing household" — text input for a 6-char invite code, calls `joinHousehold`, redirects to `/`
+- [x] 9.17 Settings or profile panel (can be a simple page at `/settings`): shows the user's display name, email, household invite code (with a "generate new" button), and a list of household members (name + email). No password change in v1.
+- [x] 9.18 Header/nav: replace the plain "logout" button with a small user menu (display name + logout).
+- [x] 9.19 Update `.env.example` and `README.md` to match the env vars in CLAUDE.md (remove `APP_PASSWORD`, add `BCRYPT_ROUNDS` as optional).
+
+### 9F — Tests and cleanup
+- [x] 9.20 Update `tests/repo.test.ts`: all calls that now require `householdId` pass a fixed value (e.g. `1`). Add basic tests for the new auth repo methods against the mock stubs.
+- [x] 9.21 `npm run build`, `npm run lint`, `npm test` all clean. No `any`. No leftover `APP_PASSWORD` references in source files.
+- [ ] 9.22 👤 Apply the migration on the **production** Neon branch (run steps 9.2 and 9.3). Remove `APP_PASSWORD` from Vercel env vars. Redeploy.
+
+**🛑 Checkpoint 9:** Registration flow works: new user registers → creates/joins household → sees the list. Login works. Two users in the same household see and edit the same list. A user in a different household cannot see the other household's data. Invite code flow works end-to-end. `npm run build`, `npm run lint`, `npm test` all pass. Production deployed and both users have migrated.
+
+---
+
 ## Log
 <!-- One line per step: YYYY-MM-DD · step · note -->
 2026-12-09 · 1.1–1.6 · Phase 1 complete; all 15 repo tests pass; tsc --noEmit clean; npm run build passes
@@ -141,3 +192,4 @@ Done before deployment so the public URL is never left open.
 2026-12-13 · 6.10–6.11 · db-repo.ts fixes (rows.map → rows.rows.map); loading.tsx added for Suspense; Phase 6 complete
 2026-12-13 · 7.1–7.4 · /api/list-version added; list page polls every 10s + focus refresh; PWA manifest + icons; npm run build clean; 15/15 tests pass
 2026-12-13 · 8.1–8.4 · lint clean (0 errors); require() replaced with dynamic import(); setState-in-effect fixed with key remount; unused imports removed; README.md written; no secrets in repo; 40/40 tests pass
+2026-12-14 · 9.1–9.21 · Phase 9 complete; users/households/invites schema + 2 migrations; bcryptjs auth; register/login/logout/createInvite/joinHousehold actions; middleware; register/onboarding/settings pages; user menu in header; 40/40 tests pass; build and lint clean

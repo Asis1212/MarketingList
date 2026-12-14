@@ -1,4 +1,4 @@
-import { eq, desc, sql } from 'drizzle-orm'
+import { eq, desc, sql, and } from 'drizzle-orm'
 import { db } from '@/db/index'
 import { getTxDb } from '@/db/tx'
 import {
@@ -6,8 +6,12 @@ import {
   products,
   purchases,
   purchaseItems,
+  users,
+  households,
+  householdMembers,
+  householdInvites,
 } from '@/db/schema'
-import type { ShoppingRepository } from './types'
+import type { ShoppingRepository, AuthRepository } from './types'
 import type {
   Category,
   Product,
@@ -15,6 +19,9 @@ import type {
   PurchaseWithItems,
   ProductSuggestion,
   MonthlySpending,
+  User,
+  Household,
+  HouseholdMember,
 } from '@/lib/types'
 import type { CompletePurchaseInput } from '@/lib/validations'
 
@@ -55,10 +62,11 @@ function toPurchase(row: typeof purchases.$inferSelect): Purchase {
 }
 
 export class DbRepository implements ShoppingRepository {
-  async getList(): Promise<Product[]> {
+  async getList(householdId: number): Promise<Product[]> {
     const rows = await db
       .select()
       .from(products)
+      .where(eq(products.householdId, householdId))
       .orderBy(products.createdAt)
     return rows.map(toProduct)
   }
@@ -72,6 +80,7 @@ export class DbRepository implements ShoppingRepository {
   }
 
   async addProduct(params: {
+    householdId: number
     name: string
     categoryId: number | null
     quantity: number
@@ -80,7 +89,12 @@ export class DbRepository implements ShoppingRepository {
     const existing = await db
       .select()
       .from(products)
-      .where(sql`lower(${products.name}) = lower(${params.name})`)
+      .where(
+        and(
+          eq(products.householdId, params.householdId),
+          sql`lower(${products.name}) = lower(${params.name})`
+        )
+      )
       .limit(1)
 
     if (existing.length > 0) {
@@ -90,7 +104,12 @@ export class DbRepository implements ShoppingRepository {
           quantity: sql`${products.quantity} + ${params.quantity}`,
           updatedAt: new Date(),
         })
-        .where(eq(products.id, existing[0].id))
+        .where(
+          and(
+            eq(products.id, existing[0].id),
+            eq(products.householdId, params.householdId)
+          )
+        )
         .returning()
       return toProduct(updated[0])
     }
@@ -98,6 +117,7 @@ export class DbRepository implements ShoppingRepository {
     const inserted = await db
       .insert(products)
       .values({
+        householdId: params.householdId,
         name: params.name,
         categoryId: params.categoryId,
         quantity: params.quantity,
@@ -108,6 +128,7 @@ export class DbRepository implements ShoppingRepository {
   }
 
   async updateProduct(params: {
+    householdId: number
     id: number
     name?: string
     categoryId?: number | null
@@ -123,38 +144,45 @@ export class DbRepository implements ShoppingRepository {
     const updated = await db
       .update(products)
       .set(updates)
-      .where(eq(products.id, params.id))
+      .where(
+        and(
+          eq(products.id, params.id),
+          eq(products.householdId, params.householdId)
+        )
+      )
       .returning()
     if (!updated[0]) throw new Error(`Product ${params.id} not found`)
     return toProduct(updated[0])
   }
 
-  async deleteProduct(id: number): Promise<void> {
-    await db.delete(products).where(eq(products.id, id))
+  async deleteProduct(householdId: number, id: number): Promise<void> {
+    await db
+      .delete(products)
+      .where(and(eq(products.id, id), eq(products.householdId, householdId)))
   }
 
-  async setInCart(id: number, value: boolean): Promise<Product> {
+  async setInCart(householdId: number, id: number, value: boolean): Promise<Product> {
     const updated = await db
       .update(products)
       .set({ status: value ? 'in_cart' : 'pending', updatedAt: new Date() })
-      .where(eq(products.id, id))
+      .where(and(eq(products.id, id), eq(products.householdId, householdId)))
       .returning()
     if (!updated[0]) throw new Error(`Product ${id} not found`)
     return toProduct(updated[0])
   }
 
-  async setUnavailable(id: number, value: boolean): Promise<Product> {
+  async setUnavailable(householdId: number, id: number, value: boolean): Promise<Product> {
     const updated = await db
       .update(products)
       .set({ status: value ? 'unavailable' : 'pending', updatedAt: new Date() })
-      .where(eq(products.id, id))
+      .where(and(eq(products.id, id), eq(products.householdId, householdId)))
       .returning()
     if (!updated[0]) throw new Error(`Product ${id} not found`)
     return toProduct(updated[0])
   }
 
   async completePurchase(
-    params: CompletePurchaseInput & { completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string }
   ): Promise<Purchase> {
     const txDb = getTxDb()
 
@@ -166,7 +194,12 @@ export class DbRepository implements ShoppingRepository {
         })
         .from(products)
         .leftJoin(categories, eq(products.categoryId, categories.id))
-        .where(eq(products.status, 'in_cart'))
+        .where(
+          and(
+            eq(products.householdId, params.householdId),
+            eq(products.status, 'in_cart')
+          )
+        )
 
       if (cartItems.length === 0) {
         throw new Error('אין פריטים בעגלה')
@@ -176,19 +209,14 @@ export class DbRepository implements ShoppingRepository {
         (params.prices ?? []).map((p) => [p.productId, p.unitPrice])
       )
 
-      const totalItems = cartItems.reduce(
-        (s, r) => s + r.product.quantity,
-        0
-      )
+      const totalItems = cartItems.reduce((s, r) => s + r.product.quantity, 0)
 
       const [purchase] = await tx
         .insert(purchases)
         .values({
+          householdId: params.householdId,
           totalItems,
-          totalAmount:
-            params.totalAmount != null
-              ? String(params.totalAmount)
-              : null,
+          totalAmount: params.totalAmount != null ? String(params.totalAmount) : null,
           store: params.store ?? null,
           completedBy: params.completedBy,
         })
@@ -207,22 +235,31 @@ export class DbRepository implements ShoppingRepository {
         }))
       )
 
-      // Delete cart items
       await tx
         .delete(products)
-        .where(eq(products.status, 'in_cart'))
+        .where(
+          and(
+            eq(products.householdId, params.householdId),
+            eq(products.status, 'in_cart')
+          )
+        )
 
-      // Reset unavailable → pending with carried_over
       await tx
         .update(products)
         .set({ status: 'pending', carriedOver: true, updatedAt: new Date() })
-        .where(eq(products.status, 'unavailable'))
+        .where(
+          and(
+            eq(products.householdId, params.householdId),
+            eq(products.status, 'unavailable')
+          )
+        )
 
       return toPurchase(purchase)
     })
   }
 
   async getPurchaseHistory(params: {
+    householdId: number
     page: number
   }): Promise<{ purchases: Purchase[]; totalPages: number }> {
     const offset = (params.page - 1) * PAGE_SIZE
@@ -230,10 +267,12 @@ export class DbRepository implements ShoppingRepository {
     const [countRow] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(purchases)
+      .where(eq(purchases.householdId, params.householdId))
 
     const rows = await db
       .select()
       .from(purchases)
+      .where(eq(purchases.householdId, params.householdId))
       .orderBy(desc(purchases.purchasedAt))
       .limit(PAGE_SIZE)
       .offset(offset)
@@ -242,11 +281,11 @@ export class DbRepository implements ShoppingRepository {
     return { purchases: rows.map(toPurchase), totalPages }
   }
 
-  async getPurchaseById(id: number): Promise<PurchaseWithItems | null> {
+  async getPurchaseById(householdId: number, id: number): Promise<PurchaseWithItems | null> {
     const [purchase] = await db
       .select()
       .from(purchases)
-      .where(eq(purchases.id, id))
+      .where(and(eq(purchases.id, id), eq(purchases.householdId, householdId)))
       .limit(1)
 
     if (!purchase) return null
@@ -269,19 +308,34 @@ export class DbRepository implements ShoppingRepository {
     }
   }
 
-  async copyPurchaseToList(id: number, addedBy: string | null): Promise<void> {
+  async copyPurchaseToList(
+    householdId: number,
+    id: number,
+    addedBy: string | null
+  ): Promise<void> {
+    const [purchase] = await db
+      .select({ id: purchases.id })
+      .from(purchases)
+      .where(and(eq(purchases.id, id), eq(purchases.householdId, householdId)))
+      .limit(1)
+
+    if (!purchase) throw new Error(`Purchase ${id} not found`)
+
     const items = await db
       .select()
       .from(purchaseItems)
       .where(eq(purchaseItems.purchaseId, id))
 
-    if (items.length === 0) throw new Error(`Purchase ${id} not found`)
-
     for (const item of items) {
       const existing = await db
         .select()
         .from(products)
-        .where(sql`lower(${products.name}) = lower(${item.productName})`)
+        .where(
+          and(
+            eq(products.householdId, householdId),
+            sql`lower(${products.name}) = lower(${item.productName})`
+          )
+        )
         .limit(1)
 
       if (existing.length > 0) {
@@ -300,6 +354,7 @@ export class DbRepository implements ShoppingRepository {
           .limit(1)
 
         await db.insert(products).values({
+          householdId,
           name: item.productName,
           categoryId: cat[0]?.id ?? null,
           quantity: item.quantity,
@@ -309,14 +364,15 @@ export class DbRepository implements ShoppingRepository {
     }
   }
 
-  async getListVersion(): Promise<string> {
+  async getListVersion(householdId: number): Promise<string> {
     const [row] = await db
       .select({ maxUpdatedAt: sql<string>`max(${products.updatedAt})::text` })
       .from(products)
+      .where(eq(products.householdId, householdId))
     return row?.maxUpdatedAt ?? '0'
   }
 
-  async getProductSuggestions(query: string): Promise<ProductSuggestion[]> {
+  async getProductSuggestions(householdId: number, query: string): Promise<ProductSuggestion[]> {
     if (!query) return []
 
     const rows = await db.execute(sql`
@@ -326,13 +382,11 @@ export class DbRepository implements ShoppingRepository {
         pi.unit_price,
         c.id              AS category_id
       FROM shopping.purchase_items pi
+      JOIN shopping.purchases p ON p.id = pi.purchase_id
       LEFT JOIN shopping.categories c ON c.name = pi.category_name
       WHERE pi.product_name ILIKE ${`%${query}%`}
-      ORDER BY pi.product_name, (
-        SELECT p2.purchased_at
-        FROM shopping.purchases p2
-        WHERE p2.id = pi.purchase_id
-      ) DESC
+        AND p.household_id = ${householdId}
+      ORDER BY pi.product_name, p.purchased_at DESC
       LIMIT 10
     `)
 
@@ -350,6 +404,7 @@ export class DbRepository implements ShoppingRepository {
   }
 
   async getSpendingSummary(params: {
+    householdId: number
     months: number
   }): Promise<MonthlySpending[]> {
     const rows = await db.execute(sql`
@@ -357,7 +412,8 @@ export class DbRepository implements ShoppingRepository {
         to_char(purchased_at AT TIME ZONE 'Asia/Jerusalem', 'YYYY-MM') AS month,
         SUM(total_amount)::numeric(10,2) AS total
       FROM shopping.purchases
-      WHERE purchased_at >= now() - (${params.months} || ' months')::interval
+      WHERE household_id = ${params.householdId}
+        AND purchased_at >= now() - (${params.months} || ' months')::interval
         AND total_amount IS NOT NULL
       GROUP BY month
       ORDER BY month
@@ -367,5 +423,139 @@ export class DbRepository implements ShoppingRepository {
       month: r.month,
       total: Number(r.total),
     }))
+  }
+}
+
+export class DbAuthRepository implements AuthRepository {
+  async createUser(params: {
+    email: string
+    passwordHash: string
+    displayName: string
+  }): Promise<User> {
+    const [row] = await db
+      .insert(users)
+      .values({
+        email: params.email,
+        passwordHash: params.passwordHash,
+        displayName: params.displayName,
+      })
+      .returning()
+    return { id: row.id, email: row.email, displayName: row.displayName, createdAt: row.createdAt }
+  }
+
+  async getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
+    const [row] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, email.toLowerCase()))
+      .limit(1)
+    if (!row) return null
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.displayName,
+      createdAt: row.createdAt,
+      passwordHash: row.passwordHash,
+    }
+  }
+
+  async createHousehold(name?: string): Promise<Household> {
+    const [row] = await db
+      .insert(households)
+      .values({ name: name ?? null })
+      .returning()
+    return { id: row.id, name: row.name, createdAt: row.createdAt }
+  }
+
+  async addHouseholdMember(params: {
+    householdId: number
+    userId: number
+    role: 'owner' | 'member'
+  }): Promise<void> {
+    await db.insert(householdMembers).values({
+      householdId: params.householdId,
+      userId: params.userId,
+      role: params.role,
+    })
+  }
+
+  async getHouseholdById(id: number): Promise<Household | null> {
+    const [row] = await db
+      .select()
+      .from(households)
+      .where(eq(households.id, id))
+      .limit(1)
+    if (!row) return null
+    return { id: row.id, name: row.name, createdAt: row.createdAt }
+  }
+
+  async getHouseholdMembers(householdId: number): Promise<HouseholdMember[]> {
+    const rows = await db
+      .select({
+        id: householdMembers.id,
+        householdId: householdMembers.householdId,
+        userId: householdMembers.userId,
+        role: householdMembers.role,
+        joinedAt: householdMembers.joinedAt,
+        displayName: users.displayName,
+        email: users.email,
+      })
+      .from(householdMembers)
+      .innerJoin(users, eq(householdMembers.userId, users.id))
+      .where(eq(householdMembers.householdId, householdId))
+
+    return rows.map((r) => ({
+      id: r.id,
+      householdId: r.householdId,
+      userId: r.userId,
+      role: r.role as 'owner' | 'member',
+      joinedAt: r.joinedAt,
+      user: { displayName: r.displayName, email: r.email },
+    }))
+  }
+
+  async createInvite(params: {
+    householdId: number
+    createdBy: number
+    code: string
+    expiresAt: Date
+  }): Promise<void> {
+    await db.insert(householdInvites).values({
+      householdId: params.householdId,
+      code: params.code,
+      createdBy: params.createdBy,
+      expiresAt: params.expiresAt,
+    })
+  }
+
+  async redeemInvite(params: {
+    code: string
+    usedBy: number
+  }): Promise<{ householdId: number } | null> {
+    const [invite] = await db
+      .select()
+      .from(householdInvites)
+      .where(eq(householdInvites.code, params.code))
+      .limit(1)
+
+    if (!invite) return null
+    if (invite.usedBy !== null) return null
+    if (invite.expiresAt < new Date()) return null
+
+    await db
+      .update(householdInvites)
+      .set({ usedBy: params.usedBy })
+      .where(eq(householdInvites.id, invite.id))
+
+    return { householdId: invite.householdId }
+  }
+
+  async getUserHouseholdId(userId: number): Promise<number | null> {
+    const [row] = await db
+      .select({ householdId: householdMembers.householdId })
+      .from(householdMembers)
+      .where(eq(householdMembers.userId, userId))
+      .limit(1)
+    return row?.householdId ?? null
   }
 }

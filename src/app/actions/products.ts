@@ -14,8 +14,8 @@ import type { ActionResult, Product, ProductSuggestion } from '@/lib/types'
 
 async function requireSession() {
   const session = await verifySession()
-  if (!session) return null
-  return session
+  if (!session || !session.householdId) return null
+  return session as typeof session & { householdId: number }
 }
 
 export async function addProduct(
@@ -33,6 +33,7 @@ export async function addProduct(
   try {
     const repo = await getRepo()
     const product = await repo.addProduct({
+      householdId: session.householdId,
       name: parsed.data.name,
       categoryId: parsed.data.categoryId,
       quantity: parsed.data.quantity,
@@ -58,7 +59,7 @@ export async function updateProduct(
   }
   try {
     const repo = await getRepo()
-    const product = await repo.updateProduct(parsed.data)
+    const product = await repo.updateProduct({ householdId: session.householdId, ...parsed.data })
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -76,7 +77,7 @@ export async function deleteProduct(id: number): Promise<ActionResult<void>> {
   }
   try {
     const repo = await getRepo()
-    await repo.deleteProduct(parsed.data.id)
+    await repo.deleteProduct(session.householdId, parsed.data.id)
     revalidatePath('/')
     return { success: true, data: undefined }
   } catch {
@@ -94,7 +95,7 @@ export async function setInCart(id: number, value: boolean): Promise<ActionResul
   }
   try {
     const repo = await getRepo()
-    const product = await repo.setInCart(parsed.data.id, parsed.data.value)
+    const product = await repo.setInCart(session.householdId, parsed.data.id, parsed.data.value)
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -112,7 +113,7 @@ export async function setUnavailable(id: number, value: boolean): Promise<Action
   }
   try {
     const repo = await getRepo()
-    const product = await repo.setUnavailable(parsed.data.id, parsed.data.value)
+    const product = await repo.setUnavailable(session.householdId, parsed.data.id, parsed.data.value)
     revalidatePath('/')
     return { success: true, data: product }
   } catch {
@@ -130,7 +131,7 @@ export async function fetchProductSuggestions(
   if (!parsed.success) return []
   try {
     const repo = await getRepo()
-    return await repo.getProductSuggestions(parsed.data.query)
+    return await repo.getProductSuggestions(session.householdId, parsed.data.query)
   } catch {
     return []
   }

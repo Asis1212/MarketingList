@@ -5,44 +5,77 @@ import type {
   Purchase,
   ProductSuggestion,
   MonthlySpending,
+  User,
+  Household,
+  HouseholdMember,
 } from '@/lib/types'
 import type { CompletePurchaseInput } from '@/lib/validations'
 
 export interface ShoppingRepository {
   // Products (active shopping list)
-  getList(): Promise<Product[]>
+  getList(householdId: number): Promise<Product[]>
   getCategories(): Promise<Category[]>
   addProduct(params: {
+    householdId: number
     name: string
     categoryId: number | null
     quantity: number
     addedBy: string | null
   }): Promise<Product>
   updateProduct(params: {
+    householdId: number
     id: number
     name?: string
     categoryId?: number | null
     quantity?: number
   }): Promise<Product>
-  deleteProduct(id: number): Promise<void>
-  setInCart(id: number, value: boolean): Promise<Product>
-  setUnavailable(id: number, value: boolean): Promise<Product>
+  deleteProduct(householdId: number, id: number): Promise<void>
+  setInCart(householdId: number, id: number, value: boolean): Promise<Product>
+  setUnavailable(householdId: number, id: number, value: boolean): Promise<Product>
 
   // Purchases
   completePurchase(
-    params: CompletePurchaseInput & { completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string }
   ): Promise<Purchase>
-  getPurchaseHistory(params: { page: number }): Promise<{
+  getPurchaseHistory(params: { householdId: number; page: number }): Promise<{
     purchases: Purchase[]
     totalPages: number
   }>
-  getPurchaseById(id: number): Promise<PurchaseWithItems | null>
-  copyPurchaseToList(id: number, addedBy: string | null): Promise<void>
+  getPurchaseById(householdId: number, id: number): Promise<PurchaseWithItems | null>
+  copyPurchaseToList(householdId: number, id: number, addedBy: string | null): Promise<void>
 
   // Sync
-  getListVersion(): Promise<string>
+  getListVersion(householdId: number): Promise<string>
 
   // Autocomplete & analytics
-  getProductSuggestions(query: string): Promise<ProductSuggestion[]>
-  getSpendingSummary(params: { months: number }): Promise<MonthlySpending[]>
+  getProductSuggestions(householdId: number, query: string): Promise<ProductSuggestion[]>
+  getSpendingSummary(params: { householdId: number; months: number }): Promise<MonthlySpending[]>
+}
+
+export interface AuthRepository {
+  createUser(params: {
+    email: string
+    passwordHash: string
+    displayName: string
+  }): Promise<User>
+  getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null>
+  createHousehold(name?: string): Promise<Household>
+  addHouseholdMember(params: {
+    householdId: number
+    userId: number
+    role: 'owner' | 'member'
+  }): Promise<void>
+  getHouseholdById(id: number): Promise<Household | null>
+  getHouseholdMembers(householdId: number): Promise<HouseholdMember[]>
+  createInvite(params: {
+    householdId: number
+    createdBy: number
+    code: string
+    expiresAt: Date
+  }): Promise<void>
+  redeemInvite(params: {
+    code: string
+    usedBy: number
+  }): Promise<{ householdId: number } | null>
+  getUserHouseholdId(userId: number): Promise<number | null>
 }

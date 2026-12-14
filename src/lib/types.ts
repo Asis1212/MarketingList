@@ -56,3 +56,25 @@ export interface MonthlySpending {
 export type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
+
+export interface User {
+  id: number
+  email: string
+  displayName: string
+  createdAt: Date
+}
+
+export interface Household {
+  id: number
+  name: string | null
+  createdAt: Date
+}
+
+export interface HouseholdMember {
+  id: number
+  householdId: number
+  userId: number
+  role: 'owner' | 'member'
+  joinedAt: Date
+  user: { displayName: string; email: string }
+}
