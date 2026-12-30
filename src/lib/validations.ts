@@ -47,6 +47,24 @@ export const copyPurchaseToListSchema = z.object({
   id: z.number().int().positive(),
 })
 
+export const updatePurchaseSchema = z.object({
+  id: z.number().int().positive(),
+  store: z.string().max(100).nullable().optional(),
+  totalAmount: z.number().min(0).nullable().optional(),
+  itemPrices: z
+    .array(
+      z.object({
+        purchaseItemId: z.number().int().positive(),
+        unitPrice: z.number().min(0).nullable(),
+      })
+    )
+    .optional(),
+})
+
+export const deletePurchaseSchema = z.object({
+  id: z.number().int().positive(),
+})
+
 export const getProductSuggestionsSchema = z.object({
   query: z.string().max(200),
 })

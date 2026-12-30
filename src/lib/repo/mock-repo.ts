@@ -410,8 +410,39 @@ export class MockRepository implements ShoppingRepository {
     })
   }
 
-  async getListVersion(_householdId: number): Promise<string> {
-    return String(this.mutationCounter)
+  async updatePurchase(params: {
+    householdId: number
+    id: number
+    store?: string | null
+    totalAmount?: number | null
+    itemPrices?: { purchaseItemId: number; unitPrice: number | null }[]
+  }): Promise<PurchaseWithItems> {
+    const purchase = this.purchasesStore.find((p) => p.id === params.id)
+    if (!purchase) throw new Error(`Purchase ${params.id} not found`)
+    if (params.store !== undefined) purchase.store = params.store
+    if (params.totalAmount !== undefined) purchase.totalAmount = params.totalAmount
+    if (params.itemPrices) {
+      for (const { purchaseItemId, unitPrice } of params.itemPrices) {
+        const item = this.purchaseItemsStore.find((i) => i.id === purchaseItemId)
+        if (item) item.unitPrice = unitPrice
+      }
+    }
+    this.mutationCounter++
+    const items = this.purchaseItemsStore
+      .filter((i) => i.purchaseId === params.id)
+      .map((i) => ({ ...i }))
+    return { ...purchase, items }
+  }
+
+  async deletePurchase(_householdId: number, id: number): Promise<void> {
+    const idx = this.purchasesStore.findIndex((p) => p.id === id)
+    if (idx === -1) throw new Error(`Purchase ${id} not found`)
+    this.purchasesStore.splice(idx, 1)
+    this.purchaseItemsStore = this.purchaseItemsStore.filter((i) => i.purchaseId !== id)
+    this.mutationCounter++
+  }
+
+  async getListVersion(_householdId: number): Promise<string> {    return String(this.mutationCounter)
   }
 
   async getSpendingSummary(params: {

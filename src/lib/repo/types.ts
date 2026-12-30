@@ -43,6 +43,14 @@ export interface ShoppingRepository {
   }>
   getPurchaseById(householdId: number, id: number): Promise<PurchaseWithItems | null>
   copyPurchaseToList(householdId: number, id: number, addedBy: string | null): Promise<void>
+  updatePurchase(params: {
+    householdId: number
+    id: number
+    store?: string | null
+    totalAmount?: number | null
+    itemPrices?: { purchaseItemId: number; unitPrice: number | null }[]
+  }): Promise<PurchaseWithItems>
+  deletePurchase(householdId: number, id: number): Promise<void>
 
   // Sync
   getListVersion(householdId: number): Promise<string>

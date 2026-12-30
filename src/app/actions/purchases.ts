@@ -1,13 +1,16 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { getRepo } from '@/lib/repo'
 import { verifySession } from '@/lib/auth'
 import {
   completePurchaseSchema,
   copyPurchaseToListSchema,
+  updatePurchaseSchema,
+  deletePurchaseSchema,
 } from '@/lib/validations'
-import type { ActionResult, Purchase } from '@/lib/types'
+import type { ActionResult, Purchase, PurchaseWithItems } from '@/lib/types'
 
 async function requireSession() {
   const session = await verifySession()
@@ -58,5 +61,53 @@ export async function copyPurchaseToList(id: number): Promise<ActionResult<void>
     return { success: true, data: undefined }
   } catch {
     return { success: false, error: 'שגיאה בהעתקת הקנייה' }
+  }
+}
+
+export async function updatePurchase(params: {
+  id: number
+  store?: string | null
+  totalAmount?: number | null
+  itemPrices?: { purchaseItemId: number; unitPrice: number | null }[]
+}): Promise<ActionResult<PurchaseWithItems>> {
+  const session = await requireSession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = updatePurchaseSchema.safeParse(params)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
+  try {
+    const repo = await getRepo()
+    const purchase = await repo.updatePurchase({
+      householdId: session.householdId,
+      ...parsed.data,
+    })
+    revalidatePath('/history')
+    revalidatePath(`/history/${parsed.data.id}`)
+    return { success: true, data: purchase }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'שגיאה בעדכון הקנייה'
+    return { success: false, error: message }
+  }
+}
+
+export async function deletePurchase(id: number): Promise<ActionResult<void>> {
+  const session = await requireSession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = deletePurchaseSchema.safeParse({ id })
+  if (!parsed.success) {
+    return { success: false, error: 'מזהה קנייה לא תקין' }
+  }
+  try {
+    const repo = await getRepo()
+    await repo.deletePurchase(session.householdId, parsed.data.id)
+    revalidatePath('/history')
+    redirect('/history')
+  } catch (e) {
+    if (e instanceof Error && e.message === 'NEXT_REDIRECT') throw e
+    const message = e instanceof Error ? e.message : 'שגיאה במחיקת הקנייה'
+    return { success: false, error: message }
   }
 }

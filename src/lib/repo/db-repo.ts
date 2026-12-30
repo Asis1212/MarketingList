@@ -364,6 +364,73 @@ export class DbRepository implements ShoppingRepository {
     }
   }
 
+  async updatePurchase(params: {
+    householdId: number
+    id: number
+    store?: string | null
+    totalAmount?: number | null
+    itemPrices?: { purchaseItemId: number; unitPrice: number | null }[]
+  }): Promise<PurchaseWithItems> {
+    const txDb = getTxDb()
+    return await txDb.transaction(async (tx) => {
+      const purchaseUpdates: Partial<typeof purchases.$inferInsert> = {}
+      if (params.store !== undefined) purchaseUpdates.store = params.store
+      if (params.totalAmount !== undefined) {
+        purchaseUpdates.totalAmount = params.totalAmount !== null ? String(params.totalAmount) : null
+      }
+
+      if (Object.keys(purchaseUpdates).length > 0) {
+        const updated = await tx
+          .update(purchases)
+          .set(purchaseUpdates)
+          .where(and(eq(purchases.id, params.id), eq(purchases.householdId, params.householdId)))
+          .returning()
+        if (!updated[0]) throw new Error(`Purchase ${params.id} not found`)
+      }
+
+      if (params.itemPrices && params.itemPrices.length > 0) {
+        for (const { purchaseItemId, unitPrice } of params.itemPrices) {
+          await tx
+            .update(purchaseItems)
+            .set({ unitPrice: unitPrice !== null ? String(unitPrice) : null })
+            .where(eq(purchaseItems.id, purchaseItemId))
+        }
+      }
+
+      const [purchase] = await tx
+        .select()
+        .from(purchases)
+        .where(and(eq(purchases.id, params.id), eq(purchases.householdId, params.householdId)))
+        .limit(1)
+      if (!purchase) throw new Error(`Purchase ${params.id} not found`)
+
+      const items = await tx
+        .select()
+        .from(purchaseItems)
+        .where(eq(purchaseItems.purchaseId, params.id))
+
+      return {
+        ...toPurchase(purchase),
+        items: items.map((i) => ({
+          id: i.id,
+          purchaseId: i.purchaseId,
+          productName: i.productName,
+          categoryName: i.categoryName,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice !== null ? Number(i.unitPrice) : null,
+        })),
+      }
+    })
+  }
+
+  async deletePurchase(householdId: number, id: number): Promise<void> {
+    const deleted = await db
+      .delete(purchases)
+      .where(and(eq(purchases.id, id), eq(purchases.householdId, householdId)))
+      .returning({ id: purchases.id })
+    if (!deleted[0]) throw new Error(`Purchase ${id} not found`)
+  }
+
   async getListVersion(householdId: number): Promise<string> {
     const [row] = await db
       .select({ maxUpdatedAt: sql<string>`max(${products.updatedAt})::text` })
