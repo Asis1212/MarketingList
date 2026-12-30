@@ -21,6 +21,7 @@ export interface ShoppingRepository {
     categoryId: number | null
     quantity: number
     addedBy: string | null
+    addedById: number | null
   }): Promise<Product>
   updateProduct(params: {
     householdId: number
@@ -35,14 +36,14 @@ export interface ShoppingRepository {
 
   // Purchases
   completePurchase(
-    params: CompletePurchaseInput & { householdId: number; completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string; completedById: number }
   ): Promise<Purchase>
   getPurchaseHistory(params: { householdId: number; page: number }): Promise<{
     purchases: Purchase[]
     totalPages: number
   }>
   getPurchaseById(householdId: number, id: number): Promise<PurchaseWithItems | null>
-  copyPurchaseToList(householdId: number, id: number, addedBy: string | null): Promise<void>
+  copyPurchaseToList(householdId: number, id: number, addedBy: string | null, addedById: number | null): Promise<void>
   updatePurchase(params: {
     householdId: number
     id: number

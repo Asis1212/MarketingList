@@ -1,4 +1,4 @@
-import { eq, desc, sql, and, lt } from 'drizzle-orm'
+import { eq, desc, sql, and, lt, or, isNotNull } from 'drizzle-orm'
 import { db } from '@/db/index'
 import { getTxDb } from '@/db/tx'
 import {
@@ -37,7 +37,7 @@ function toCategory(row: typeof categories.$inferSelect): Category {
   }
 }
 
-function toProduct(row: typeof products.$inferSelect): Product {
+function toProduct(row: typeof products.$inferSelect, addedByName?: string | null): Product {
   return {
     id: row.id,
     name: row.name,
@@ -45,31 +45,35 @@ function toProduct(row: typeof products.$inferSelect): Product {
     quantity: row.quantity,
     status: row.status,
     carriedOver: row.carriedOver,
-    addedBy: row.addedBy,
+    addedBy: addedByName !== undefined ? addedByName : row.addedBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
 }
 
-function toPurchase(row: typeof purchases.$inferSelect): Purchase {
+function toPurchase(row: typeof purchases.$inferSelect, completedByName?: string): Purchase {
   return {
     id: row.id,
     purchasedAt: row.purchasedAt,
     totalItems: row.totalItems,
     totalAmount: row.totalAmount !== null ? Number(row.totalAmount) : null,
     store: row.store,
-    completedBy: row.completedBy,
+    completedBy: completedByName ?? row.completedBy,
   }
 }
 
 export class DbRepository implements ShoppingRepository {
   async getList(householdId: number): Promise<Product[]> {
     const rows = await db
-      .select()
+      .select({
+        product: products,
+        addedByName: users.displayName,
+      })
       .from(products)
+      .leftJoin(users, eq(products.addedById, users.id))
       .where(eq(products.householdId, householdId))
       .orderBy(products.createdAt)
-    return rows.map(toProduct)
+    return rows.map((r) => toProduct(r.product, r.addedByName ?? r.product.addedBy))
   }
 
   async getCategories(): Promise<Category[]> {
@@ -86,6 +90,7 @@ export class DbRepository implements ShoppingRepository {
     categoryId: number | null
     quantity: number
     addedBy: string | null
+    addedById: number | null
   }): Promise<Product> {
     const existing = await db
       .select()
@@ -123,9 +128,10 @@ export class DbRepository implements ShoppingRepository {
         categoryId: params.categoryId,
         quantity: params.quantity,
         addedBy: params.addedBy,
+        addedById: params.addedById,
       })
       .returning()
-    return toProduct(inserted[0])
+    return toProduct(inserted[0], params.addedBy)
   }
 
   async updateProduct(params: {
@@ -183,7 +189,7 @@ export class DbRepository implements ShoppingRepository {
   }
 
   async completePurchase(
-    params: CompletePurchaseInput & { householdId: number; completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string; completedById: number }
   ): Promise<Purchase> {
     const txDb = getTxDb()
 
@@ -220,6 +226,7 @@ export class DbRepository implements ShoppingRepository {
           totalAmount: params.totalAmount != null ? String(params.totalAmount) : null,
           store: params.store ?? null,
           completedBy: params.completedBy,
+          completedById: params.completedById,
         })
         .returning()
 
@@ -271,25 +278,36 @@ export class DbRepository implements ShoppingRepository {
       .where(eq(purchases.householdId, params.householdId))
 
     const rows = await db
-      .select()
+      .select({
+        purchase: purchases,
+        completedByName: users.displayName,
+      })
       .from(purchases)
+      .leftJoin(users, eq(purchases.completedById, users.id))
       .where(eq(purchases.householdId, params.householdId))
       .orderBy(desc(purchases.purchasedAt))
       .limit(PAGE_SIZE)
       .offset(offset)
 
     const totalPages = Math.max(1, Math.ceil((countRow?.count ?? 0) / PAGE_SIZE))
-    return { purchases: rows.map(toPurchase), totalPages }
+    return {
+      purchases: rows.map((r) => toPurchase(r.purchase, r.completedByName ?? undefined)),
+      totalPages,
+    }
   }
 
   async getPurchaseById(householdId: number, id: number): Promise<PurchaseWithItems | null> {
-    const [purchase] = await db
-      .select()
+    const [row] = await db
+      .select({
+        purchase: purchases,
+        completedByName: users.displayName,
+      })
       .from(purchases)
+      .leftJoin(users, eq(purchases.completedById, users.id))
       .where(and(eq(purchases.id, id), eq(purchases.householdId, householdId)))
       .limit(1)
 
-    if (!purchase) return null
+    if (!row) return null
 
     const items = await db
       .select()
@@ -297,7 +315,7 @@ export class DbRepository implements ShoppingRepository {
       .where(eq(purchaseItems.purchaseId, id))
 
     return {
-      ...toPurchase(purchase),
+      ...toPurchase(row.purchase, row.completedByName ?? undefined),
       items: items.map((i) => ({
         id: i.id,
         purchaseId: i.purchaseId,
@@ -312,7 +330,8 @@ export class DbRepository implements ShoppingRepository {
   async copyPurchaseToList(
     householdId: number,
     id: number,
-    addedBy: string | null
+    addedBy: string | null,
+    addedById: number | null
   ): Promise<void> {
     const [purchase] = await db
       .select({ id: purchases.id })
@@ -360,6 +379,7 @@ export class DbRepository implements ShoppingRepository {
           categoryId: cat[0]?.id ?? null,
           quantity: item.quantity,
           addedBy,
+          addedById,
         })
       }
     }
@@ -604,6 +624,18 @@ export class DbAuthRepository implements AuthRepository {
     code: string
     expiresAt: Date
   }): Promise<void> {
+    // Lazy GC: remove expired and already-used codes for this household before inserting
+    await db
+      .delete(householdInvites)
+      .where(
+        and(
+          eq(householdInvites.householdId, params.householdId),
+          or(
+            lt(householdInvites.expiresAt, new Date()),
+            isNotNull(householdInvites.usedBy)
+          )
+        )
+      )
     await db.insert(householdInvites).values({
       householdId: params.householdId,
       code: params.code,

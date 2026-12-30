@@ -83,6 +83,7 @@ export const products = shoppingSchema.table(
     status: productStatusEnum('status').notNull().default('pending'),
     carriedOver: boolean('carried_over').notNull().default(false),
     addedBy: text('added_by'),
+    addedById: integer('added_by_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -105,6 +106,7 @@ export const purchases = shoppingSchema.table('purchases', {
   totalAmount: numeric('total_amount', { precision: 10, scale: 2 }),
   store: text('store'),
   completedBy: text('completed_by').notNull(),
+  completedById: integer('completed_by_id').references(() => users.id, { onDelete: 'set null' }),
 })
 
 export const rateLimitAttempts = shoppingSchema.table(

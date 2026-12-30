@@ -1,8 +1,10 @@
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { AppHeader } from '@/components/app-header'
 import { BottomNav } from '@/components/bottom-nav'
 import { getPurchaseHistory, getSpendingSummary } from '@/lib/data/purchases'
 import { SpendingChart } from '@/components/history/spending-chart'
+import { verifySession } from '@/lib/auth'
 import { ShoppingBag, ChevronLeft } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
@@ -25,9 +27,12 @@ function formatCurrency(amount: number | null) {
 }
 
 export default async function HistoryPage() {
+  const session = await verifySession()
+  if (!session || !session.householdId) redirect('/login')
+
   const [{ purchases }, spending] = await Promise.all([
     getPurchaseHistory(1),
-    getSpendingSummary(6),
+    getSpendingSummary(6).catch(() => [] as Awaited<ReturnType<typeof getSpendingSummary>>),
   ])
 
   return (

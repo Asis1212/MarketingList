@@ -208,6 +208,7 @@ export class MockRepository implements ShoppingRepository {
     categoryId: number | null
     quantity: number
     addedBy: string | null
+    addedById: number | null
   }): Promise<Product> {
     const existing = this.products.find(
       (p) => p.name.toLowerCase() === params.name.toLowerCase()
@@ -274,7 +275,7 @@ export class MockRepository implements ShoppingRepository {
   }
 
   async completePurchase(
-    params: CompletePurchaseInput & { householdId: number; completedBy: string }
+    params: CompletePurchaseInput & { householdId: number; completedBy: string; completedById: number }
   ): Promise<Purchase> {
     const cartItems = this.products.filter((p) => p.status === 'in_cart')
     if (cartItems.length === 0) {
@@ -348,7 +349,7 @@ export class MockRepository implements ShoppingRepository {
     return { ...purchase, items }
   }
 
-  async copyPurchaseToList(_householdId: number, id: number, addedBy: string | null): Promise<void> {
+  async copyPurchaseToList(_householdId: number, id: number, addedBy: string | null, _addedById: number | null): Promise<void> {
     const purchase = this.purchasesStore.find((p) => p.id === id)
     if (!purchase) throw new Error(`Purchase ${id} not found`)
     const items = this.purchaseItemsStore.filter((i) => i.purchaseId === id)

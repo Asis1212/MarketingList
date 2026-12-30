@@ -38,6 +38,7 @@ export async function addProduct(
       categoryId: parsed.data.categoryId,
       quantity: parsed.data.quantity,
       addedBy: session.name,
+      addedById: session.userId,
     })
     revalidatePath('/')
     return { success: true, data: product }

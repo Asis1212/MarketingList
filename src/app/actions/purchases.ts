@@ -36,6 +36,7 @@ export async function completePurchase(params: {
       ...parsed.data,
       householdId: session.householdId,
       completedBy: session.name,
+      completedById: session.userId,
     })
     revalidatePath('/')
     revalidatePath('/history')
@@ -56,7 +57,7 @@ export async function copyPurchaseToList(id: number): Promise<ActionResult<void>
   }
   try {
     const repo = await getRepo()
-    await repo.copyPurchaseToList(session.householdId, parsed.data.id, session.name)
+    await repo.copyPurchaseToList(session.householdId, parsed.data.id, session.name, session.userId)
     revalidatePath('/')
     return { success: true, data: undefined }
   } catch {

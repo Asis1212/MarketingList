@@ -24,7 +24,7 @@ describe('ShoppingRepository', () => {
       const list = await repo.getList(HID)
       const before = list.length
 
-      await repo.addProduct({ householdId: HID, name: 'מוצר חדש', categoryId: null, quantity: 1, addedBy: 'test' })
+      await repo.addProduct({ householdId: HID, name: 'מוצר חדש', categoryId: null, quantity: 1, addedBy: 'test', addedById: null })
 
       const after = await repo.getList(HID)
       expect(after.length).toBe(before + 1)
@@ -32,11 +32,11 @@ describe('ShoppingRepository', () => {
 
     it('merges quantity when adding a duplicate name', async () => {
       // Add a fresh product
-      const p = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 2, addedBy: null })
+      const p = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 2, addedBy: null, addedById: null })
       expect(p.quantity).toBe(2)
 
       // Add again — should merge
-      const merged = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 3, addedBy: null })
+      const merged = await repo.addProduct({ householdId: HID, name: 'מוצר כפול', categoryId: null, quantity: 3, addedBy: null, addedById: null })
       expect(merged.quantity).toBe(5)
 
       // List should not have a duplicate entry
@@ -47,20 +47,20 @@ describe('ShoppingRepository', () => {
     })
 
     it('is case-insensitive when detecting duplicates', async () => {
-      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
-      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null })
+      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null, addedById: null })
+      await repo.addProduct({ householdId: HID, name: 'חלב', categoryId: null, quantity: 1, addedBy: null, addedById: null })
       const list = await repo.getList(HID)
       const matches = list.filter((x) => x.name === 'חלב')
       expect(matches.length).toBe(1)
     })
 
     it('stores addedBy on the new product', async () => {
-      const p = await repo.addProduct({ householdId: HID, name: 'פריט עם שם', categoryId: null, quantity: 1, addedBy: 'אלעד' })
+      const p = await repo.addProduct({ householdId: HID, name: 'פריט עם שם', categoryId: null, quantity: 1, addedBy: 'אלעד', addedById: null })
       expect(p.addedBy).toBe('אלעד')
     })
 
     it('defaults status to pending', async () => {
-      const p = await repo.addProduct({ householdId: HID, name: 'פריט חדש', categoryId: null, quantity: 1, addedBy: null })
+      const p = await repo.addProduct({ householdId: HID, name: 'פריט חדש', categoryId: null, quantity: 1, addedBy: null, addedById: null })
       expect(p.status).toBe('pending')
     })
   })
@@ -100,7 +100,7 @@ describe('ShoppingRepository', () => {
 
   describe('deleteProduct', () => {
     it('removes the product from the list', async () => {
-      const p = await repo.addProduct({ householdId: HID, name: 'למחיקה', categoryId: null, quantity: 1, addedBy: null })
+      const p = await repo.addProduct({ householdId: HID, name: 'למחיקה', categoryId: null, quantity: 1, addedBy: null, addedById: null })
       const before = await repo.getList(HID)
       expect(before.some((x) => x.id === p.id)).toBe(true)
 
@@ -145,7 +145,7 @@ describe('ShoppingRepository', () => {
       }
 
       await expect(
-        freshRepo.completePurchase({ householdId: HID, completedBy: 'test' })
+        freshRepo.completePurchase({ householdId: HID, completedBy: 'test', completedById: 1 })
       ).rejects.toThrow()
     })
 
@@ -158,7 +158,7 @@ describe('ShoppingRepository', () => {
       const cartItems = (await repo.getList(HID)).filter((p) => p.status === 'in_cart')
       expect(cartItems.length).toBeGreaterThan(0)
 
-      await repo.completePurchase({ householdId: HID, completedBy: 'test' })
+      await repo.completePurchase({ householdId: HID, completedBy: 'test', completedById: 1 })
 
       const after = await repo.getList(HID)
       const stillInCart = after.filter((p) => p.status === 'in_cart')
@@ -176,7 +176,7 @@ describe('ShoppingRepository', () => {
       const cartCandidate = list2.find((p) => p.status === 'pending')!
       await repo.setInCart(HID, cartCandidate.id, true)
 
-      await repo.completePurchase({ householdId: HID, completedBy: 'test' })
+      await repo.completePurchase({ householdId: HID, completedBy: 'test', completedById: 1 })
 
       const after = await repo.getList(HID)
       const carriedOver = after.filter((p) => p.carriedOver)
@@ -189,7 +189,7 @@ describe('ShoppingRepository', () => {
       const cartItems = list.filter((p) => p.status === 'in_cart')
       const expectedItems = cartItems.reduce((s, p) => s + p.quantity, 0)
 
-      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test', store: 'שופרסל' })
+      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test', completedById: 1, store: 'שופרסל' })
 
       expect(purchase.totalItems).toBe(expectedItems)
       expect(purchase.store).toBe('שופרסל')
@@ -204,6 +204,7 @@ describe('ShoppingRepository', () => {
       const purchase = await repo.completePurchase({
         householdId: HID,
         completedBy: 'test',
+        completedById: 1,
         prices,
         totalAmount: 50,
       })
@@ -221,6 +222,7 @@ describe('ShoppingRepository', () => {
       const purchase = await repo.completePurchase({
         householdId: HID,
         completedBy: 'test',
+        completedById: 1,
         totalAmount: 123.45,
       })
 
@@ -233,7 +235,7 @@ describe('ShoppingRepository', () => {
       const pending = list.find((p) => p.status === 'pending')!
       await repo.setInCart(HID, pending.id, true)
 
-      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test' })
+      const purchase = await repo.completePurchase({ householdId: HID, completedBy: 'test', completedById: 1 })
 
       const { purchases } = await repo.getPurchaseHistory({ householdId: HID, page: 1 })
       expect(purchases.some((p) => p.id === purchase.id)).toBe(true)
@@ -292,7 +294,7 @@ describe('ShoppingRepository', () => {
       const details = await repo.getPurchaseById(HID, purchase.id)
       expect(details).not.toBeNull()
 
-      await repo.copyPurchaseToList(HID, purchase.id, 'test')
+      await repo.copyPurchaseToList(HID, purchase.id, 'test', null)
 
       const list = await repo.getList(HID)
       for (const item of details!.items) {
@@ -306,19 +308,19 @@ describe('ShoppingRepository', () => {
       const item = details!.items[0]
 
       // Add the item first with quantity 1
-      await repo.addProduct({ householdId: HID, name: item.productName, categoryId: null, quantity: 1, addedBy: null })
+      await repo.addProduct({ householdId: HID, name: item.productName, categoryId: null, quantity: 1, addedBy: null, addedById: null })
       const before = (await repo.getList(HID)).find((p) => p.name === item.productName)!
       const beforeQty = before.quantity
 
       // Copy should merge, not duplicate
-      await repo.copyPurchaseToList(HID, purchases[0].id, 'test')
+      await repo.copyPurchaseToList(HID, purchases[0].id, 'test', null)
       const after = (await repo.getList(HID)).filter((p) => p.name === item.productName)
       expect(after.length).toBe(1)
       expect(after[0].quantity).toBe(beforeQty + item.quantity)
     })
 
     it('throws for a non-existent purchase id', async () => {
-      await expect(repo.copyPurchaseToList(HID, 999999, null)).rejects.toThrow()
+      await expect(repo.copyPurchaseToList(HID, 999999, null, null)).rejects.toThrow()
     })
   })
 
@@ -386,7 +388,7 @@ describe('ShoppingRepository', () => {
 
     it('changes after adding a product', async () => {
       const v1 = await repo.getListVersion(HID)
-      await repo.addProduct({ householdId: HID, name: 'פריט גרסה', categoryId: null, quantity: 1, addedBy: null })
+      await repo.addProduct({ householdId: HID, name: 'פריט גרסה', categoryId: null, quantity: 1, addedBy: null, addedById: null })
       const v2 = await repo.getListVersion(HID)
       expect(v2).not.toBe(v1)
     })
