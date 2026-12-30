@@ -71,6 +71,16 @@ async function run() {
     console.log('Migration 0002 already applied, skipping.')
   }
 
+  if (!appliedHashes.has('0003_dear_romulus')) {
+    console.log('Applying migration 0003...')
+    await sql`ALTER TABLE "shopping"."users" ADD COLUMN "password_changed_at" timestamp with time zone`
+    const entry = journal.entries.find((e: { tag: string }) => e.tag === '0003_dear_romulus')
+    await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${entry.tag}, ${entry.when})`
+    console.log('Migration 0003 applied.')
+  } else {
+    console.log('Migration 0003 already applied, skipping.')
+  }
+
   console.log('All migrations complete.')
 }
 

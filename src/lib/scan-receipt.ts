@@ -7,19 +7,31 @@ export interface ScanResult {
 
 // ─── Receipt line parser ───────────────────────────────────────────────────
 
-// Matches a standalone price line: "12.90", "12,90", "12.9 ₪" etc.
-const PRICE_ONLY = /^\s*(\d+[.,]\d{1,2})\s*₪?\s*$/
-
-// Matches a line that ends with a price: "חלב תנובה 3%    6.90"
-const NAME_AND_PRICE = /^(.+?)\s{2,}(\d+[.,]\d{1,2})\s*₪?\s*$/
-
-function parsePrice(raw: string): number {
-  return parseFloat(raw.replace(',', '.'))
-}
-
 export interface ReceiptEntry {
   rawName: string
-  price: number
+  unitPrice: number
+}
+
+// Israeli receipt price line: contains "x <number>" where number is the unit price.
+// e.g. "4.41  ק"פ 0.496 x  8.90  104" or "17.80  יחידה 2 x  8.90"
+const PRICE_LINE = /\bx\s+(\d+[.,]\d{1,2})/
+
+function isPriceLine(line: string): boolean {
+  return PRICE_LINE.test(line)
+}
+
+function isDiscountLine(line: string): boolean {
+  return line.startsWith('-')
+}
+
+function isBarcodeOnlyLine(line: string): boolean {
+  return /^\d{6,}$/.test(line)
+}
+
+function parseUnitPrice(line: string): number {
+  const m = PRICE_LINE.exec(line)
+  if (!m) return NaN
+  return parseFloat(m[1].replace(',', '.'))
 }
 
 export function parseReceiptText(text: string): ReceiptEntry[] {
@@ -29,30 +41,22 @@ export function parseReceiptText(text: string): ReceiptEntry[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
 
-    // Price-only line — combine with previous line(s) as the product name
-    const priceOnly = PRICE_ONLY.exec(line)
-    if (priceOnly) {
-      // Look back up to 2 lines for the name, skip any lines that are also price-only
-      let name = ''
-      for (let back = 1; back <= 2; back++) {
-        const prev = lines[i - back]
-        if (!prev) break
-        if (PRICE_ONLY.exec(prev)) break
-        name = prev + (name ? ' ' + name : '')
-        // Stop as soon as we have a non-empty, non-price line
-        break
-      }
-      if (name) {
-        entries.push({ rawName: name, price: parsePrice(priceOnly[1]) })
-      }
-      continue
-    }
+    if (!isPriceLine(line)) continue
+    if (isDiscountLine(line)) continue
 
-    // Name + price on the same line
-    const nameAndPrice = NAME_AND_PRICE.exec(line)
-    if (nameAndPrice) {
-      entries.push({ rawName: nameAndPrice[1].trim(), price: parsePrice(nameAndPrice[2]) })
-    }
+    // Find the previous non-empty line as the product name
+    const prev = lines[i - 1] ?? ''
+
+    // Skip if no previous line, or previous line is itself a price/discount/barcode line
+    if (!prev) continue
+    if (isPriceLine(prev)) continue
+    if (isDiscountLine(prev)) continue
+    if (isBarcodeOnlyLine(prev)) continue
+
+    const unitPrice = parseUnitPrice(line)
+    if (isNaN(unitPrice) || unitPrice <= 0) continue
+
+    entries.push({ rawName: prev, unitPrice })
   }
 
   return entries
@@ -121,7 +125,6 @@ export async function scanReceipt(
   cartItems: { id: number; name: string }[]
 ): Promise<ScanResult> {
   const { data: { text } } = await Tesseract.recognize(file, 'heb+eng', {
-    // suppress verbose Tesseract progress logs
     logger: () => {},
   })
 
@@ -137,7 +140,7 @@ export async function scanReceipt(
   for (const item of cartItems) {
     const match = bestMatch(item.name, entries)
     if (match) {
-      matches.push({ id: item.id, unitPrice: match.price })
+      matches.push({ id: item.id, unitPrice: match.unitPrice })
     } else {
       unmatched.push(item.id)
     }
