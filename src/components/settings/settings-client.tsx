@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { logout, createInvite } from '@/app/actions/auth'
+import { logout, createInvite, changePassword } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ArrowRight, Copy, LogOut, RefreshCw, Users } from 'lucide-react'
 import type { HouseholdMember } from '@/lib/types'
 import { toast } from 'sonner'
@@ -19,6 +20,8 @@ export function SettingsClient({ displayName, members }: Props) {
   const router = useRouter()
   const [inviteCode, setInviteCode] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
+  const [pwError, setPwError] = useState<string | null>(null)
 
   function handleGenerateCode() {
     startTransition(async () => {
@@ -35,6 +38,26 @@ export function SettingsClient({ displayName, members }: Props) {
     if (!inviteCode) return
     navigator.clipboard.writeText(inviteCode)
     toast.success('הקוד הועתק')
+  }
+
+  function handlePasswordChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setPwForm((prev) => ({ ...prev, [e.target.name]: e.target.value }))
+    setPwError(null)
+  }
+
+  function handleSubmitPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const formData = new FormData(e.currentTarget)
+    startTransition(async () => {
+      const result = await changePassword(formData)
+      if (result.success) {
+        toast.success('הסיסמה שונתה בהצלחה')
+        setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+        setPwError(null)
+      } else {
+        setPwError(result.error)
+      }
+    })
   }
 
   return (
@@ -124,6 +147,63 @@ export function SettingsClient({ displayName, members }: Props) {
             {isPending ? 'יוצר קוד…' : 'יצירת קוד הזמנה'}
           </Button>
         )}
+      </section>
+
+      {/* Change password */}
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          שינוי סיסמה
+        </h2>
+        <form onSubmit={handleSubmitPassword} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="currentPassword" className="text-sm font-medium">סיסמה נוכחית</label>
+            <Input
+              id="currentPassword"
+              name="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              value={pwForm.currentPassword}
+              onChange={handlePasswordChange}
+              className="rounded-xl"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="newPassword" className="text-sm font-medium">סיסמה חדשה</label>
+            <Input
+              id="newPassword"
+              name="newPassword"
+              type="password"
+              autoComplete="new-password"
+              value={pwForm.newPassword}
+              onChange={handlePasswordChange}
+              className="rounded-xl"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="confirmPassword" className="text-sm font-medium">אימות סיסמה חדשה</label>
+            <Input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              value={pwForm.confirmPassword}
+              onChange={handlePasswordChange}
+              className="rounded-xl"
+              required
+            />
+          </div>
+          {pwError && <p className="text-sm text-destructive">{pwError}</p>}
+          <Button
+            type="submit"
+            variant="outline"
+            className="w-full rounded-xl"
+            disabled={isPending}
+          >
+            {isPending ? 'שומר…' : 'שמירת סיסמה חדשה'}
+          </Button>
+        </form>
       </section>
 
       {/* Logout */}

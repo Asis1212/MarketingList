@@ -25,6 +25,7 @@ export const users = shoppingSchema.table('users', {
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
 })
 
 export const households = shoppingSchema.table('households', {

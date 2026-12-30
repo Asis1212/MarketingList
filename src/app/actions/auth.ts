@@ -24,6 +24,15 @@ const loginSchema = z.object({
   password: z.string().min(1, 'נא להזין סיסמה'),
 })
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'נא להזין סיסמה נוכחית'),
+  newPassword: z.string().min(6, 'הסיסמה החדשה חייבת להכיל לפחות 6 תווים'),
+  confirmPassword: z.string().min(1, 'נא לאשר את הסיסמה החדשה'),
+}).refine((d) => d.newPassword === d.confirmPassword, {
+  message: 'הסיסמאות אינן תואמות',
+  path: ['confirmPassword'],
+})
+
 export async function register(
   formData: FormData
 ): Promise<{ error: string } | never> {
@@ -80,6 +89,38 @@ export async function login(
 export async function logout(): Promise<never> {
   await clearSessionCookie()
   redirect('/login')
+}
+
+export async function changePassword(
+  formData: FormData
+): Promise<ActionResult<void>> {
+  const session = await verifySession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = changePasswordSchema.safeParse({
+    currentPassword: formData.get('currentPassword'),
+    newPassword: formData.get('newPassword'),
+    confirmPassword: formData.get('confirmPassword'),
+  })
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
+
+  const authRepo = await getAuthRepo()
+  const user = await authRepo.getUserById(session.userId)
+  if (!user) return { success: false, error: 'המשתמש לא נמצא' }
+
+  const match = await verifyPassword(parsed.data.currentPassword, user.passwordHash)
+  if (!match) return { success: false, error: 'הסיסמה הנוכחית שגויה' }
+
+  const newHash = await hashPassword(parsed.data.newPassword)
+  await authRepo.updatePassword(session.userId, newHash)
+
+  // Reissue session so the current device stays logged in after the password change
+  const token = await signSession({ userId: session.userId, householdId: session.householdId, name: session.name })
+  await setSessionCookie(token)
+
+  return { success: true, data: undefined }
 }
 
 function generateCode(): string {

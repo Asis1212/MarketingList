@@ -59,6 +59,7 @@ export interface AuthRepository {
     displayName: string
   }): Promise<User>
   getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null>
+  getUserById(userId: number): Promise<(User & { passwordHash: string }) | null>
   createHousehold(name?: string): Promise<Household>
   addHouseholdMember(params: {
     householdId: number
@@ -78,4 +79,6 @@ export interface AuthRepository {
     usedBy: number
   }): Promise<{ householdId: number } | null>
   getUserHouseholdId(userId: number): Promise<number | null>
+  updatePassword(userId: number, passwordHash: string): Promise<void>
+  getPasswordChangedAt(userId: number): Promise<Date | null>
 }

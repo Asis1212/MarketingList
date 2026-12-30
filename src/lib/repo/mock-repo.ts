@@ -435,8 +435,10 @@ export class MockRepository implements ShoppingRepository {
   }
 }
 
+type MockUser = User & { passwordHash: string; passwordChangedAt: Date | null }
+
 export class MockAuthRepository implements AuthRepository {
-  private users: (User & { passwordHash: string })[] = []
+  private users: MockUser[] = []
   private households: Household[] = []
   private members: HouseholdMember[] = []
   private invites: { id: number; householdId: number; createdBy: number; code: string; expiresAt: Date; usedBy: number | null }[] = []
@@ -446,12 +448,13 @@ export class MockAuthRepository implements AuthRepository {
   private nextInviteId = 1
 
   async createUser(params: { email: string; passwordHash: string; displayName: string }): Promise<User> {
-    const user: User & { passwordHash: string } = {
+    const user: MockUser = {
       id: this.nextUserId++,
       email: params.email,
       passwordHash: params.passwordHash,
       displayName: params.displayName,
       createdAt: new Date(),
+      passwordChangedAt: null,
     }
     this.users.push(user)
     return { id: user.id, email: user.email, displayName: user.displayName, createdAt: user.createdAt }
@@ -459,6 +462,10 @@ export class MockAuthRepository implements AuthRepository {
 
   async getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null> {
     return this.users.find((u) => u.email === email) ?? null
+  }
+
+  async getUserById(userId: number): Promise<(User & { passwordHash: string }) | null> {
+    return this.users.find((u) => u.id === userId) ?? null
   }
 
   async createHousehold(name?: string): Promise<Household> {
@@ -506,5 +513,16 @@ export class MockAuthRepository implements AuthRepository {
 
   async getUserHouseholdId(userId: number): Promise<number | null> {
     return this.members.find((m) => m.userId === userId)?.householdId ?? null
+  }
+
+  async updatePassword(userId: number, passwordHash: string): Promise<void> {
+    const user = this.users.find((u) => u.id === userId)
+    if (!user) throw new Error(`User ${userId} not found`)
+    user.passwordHash = passwordHash
+    user.passwordChangedAt = new Date()
+  }
+
+  async getPasswordChangedAt(userId: number): Promise<Date | null> {
+    return this.users.find((u) => u.id === userId)?.passwordChangedAt ?? null
   }
 }

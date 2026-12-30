@@ -459,6 +459,22 @@ export class DbAuthRepository implements AuthRepository {
     }
   }
 
+  async getUserById(userId: number): Promise<(User & { passwordHash: string }) | null> {
+    const [row] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!row) return null
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.displayName,
+      createdAt: row.createdAt,
+      passwordHash: row.passwordHash,
+    }
+  }
+
   async createHousehold(name?: string): Promise<Household> {
     const [row] = await db
       .insert(households)
@@ -557,5 +573,21 @@ export class DbAuthRepository implements AuthRepository {
       .where(eq(householdMembers.userId, userId))
       .limit(1)
     return row?.householdId ?? null
+  }
+
+  async updatePassword(userId: number, passwordHash: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: new Date() })
+      .where(eq(users.id, userId))
+  }
+
+  async getPasswordChangedAt(userId: number): Promise<Date | null> {
+    const [row] = await db
+      .select({ passwordChangedAt: users.passwordChangedAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    return row?.passwordChangedAt ?? null
   }
 }

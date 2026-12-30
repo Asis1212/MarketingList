@@ -46,6 +46,18 @@ export async function verifySession(): Promise<SessionPayload | null> {
     const { payload } = await jwtVerify(token, getSecret())
     if (typeof payload.userId !== 'number') return null
     if (typeof payload.name !== 'string') return null
+
+    // Reject tokens issued before the last password change (signs out other devices)
+    const iat = typeof payload.iat === 'number' ? payload.iat : null
+    if (iat !== null) {
+      const { getAuthRepo } = await import('@/lib/repo')
+      const authRepo = await getAuthRepo()
+      const passwordChangedAt = await authRepo.getPasswordChangedAt(payload.userId)
+      if (passwordChangedAt && passwordChangedAt.getTime() / 1000 > iat) {
+        return null
+      }
+    }
+
     return {
       userId: payload.userId,
       householdId: typeof payload.householdId === 'number' ? payload.householdId : null,
