@@ -193,7 +193,10 @@ export function ShoppingListClient({
 
       {/* Sticky "complete purchase" bar */}
       {cartItems.length > 0 && (
-        <div className="sticky bottom-[72px] md:bottom-4 z-30 pb-1">
+        <div
+          className="sticky z-30 pb-1 md:bottom-4"
+          style={{ bottom: 'calc(60px + env(safe-area-inset-bottom, 0px))' }}
+        >
           <Button
             size="lg"
             className="w-full h-12 rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 font-semibold text-[15px]"

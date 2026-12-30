@@ -27,5 +27,6 @@
 ## 📦 Archive
 | ID | Status | Description | Closed on |
 |----|--------|-------------|-----------|
+| B-001 | Done | "Finish buying" button hidden behind bottom navbar on mobile | 2026-12-30 |
 | F-001 | Done | Change / reset password (Part A — change password while logged in) | 2026-12-30 |
 | F-002 | Done | Scan receipt to auto-fill item prices (PDF.js, client-side text extraction) | 2026-12-30 |
