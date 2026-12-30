@@ -194,7 +194,11 @@ export function SettingsClient({ displayName, members }: Props) {
               required
             />
           </div>
-          {pwError && <p className="text-sm text-destructive">{pwError}</p>}
+          {pwError && (
+            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {pwError}
+            </p>
+          )}
           <Button
             type="submit"
             variant="outline"

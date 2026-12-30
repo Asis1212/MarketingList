@@ -1,4 +1,4 @@
-import { eq, desc, sql, and } from 'drizzle-orm'
+import { eq, desc, sql, and, lt } from 'drizzle-orm'
 import { db } from '@/db/index'
 import { getTxDb } from '@/db/tx'
 import {
@@ -10,6 +10,7 @@ import {
   households,
   householdMembers,
   householdInvites,
+  rateLimitAttempts,
 } from '@/db/schema'
 import type { ShoppingRepository, AuthRepository } from './types'
 import type {
@@ -614,16 +615,16 @@ export class DbAuthRepository implements AuthRepository {
   async redeemInvite(params: {
     code: string
     usedBy: number
-  }): Promise<{ householdId: number } | null> {
+  }): Promise<{ householdId: number } | { error: 'not_found' | 'expired' | 'already_used' }> {
     const [invite] = await db
       .select()
       .from(householdInvites)
       .where(eq(householdInvites.code, params.code))
       .limit(1)
 
-    if (!invite) return null
-    if (invite.usedBy !== null) return null
-    if (invite.expiresAt < new Date()) return null
+    if (!invite) return { error: 'not_found' }
+    if (invite.usedBy !== null) return { error: 'already_used' }
+    if (invite.expiresAt < new Date()) return { error: 'expired' }
 
     await db
       .update(householdInvites)
@@ -656,5 +657,33 @@ export class DbAuthRepository implements AuthRepository {
       .where(eq(users.id, userId))
       .limit(1)
     return row?.passwordChangedAt ?? null
+  }
+
+  async countRecentAttempts(key: string, windowMs: number): Promise<number> {
+    const since = new Date(Date.now() - windowMs)
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(rateLimitAttempts)
+      .where(
+        and(
+          eq(rateLimitAttempts.key, key),
+          sql`${rateLimitAttempts.attemptedAt} >= ${since.toISOString()}`
+        )
+      )
+    return row?.count ?? 0
+  }
+
+  async recordAttempt(key: string, windowMs: number): Promise<void> {
+    const cutoff = new Date(Date.now() - windowMs)
+    // Lazy GC: remove expired rows for this key before inserting
+    await db
+      .delete(rateLimitAttempts)
+      .where(
+        and(
+          eq(rateLimitAttempts.key, key),
+          lt(rateLimitAttempts.attemptedAt, cutoff)
+        )
+      )
+    await db.insert(rateLimitAttempts).values({ key })
   }
 }

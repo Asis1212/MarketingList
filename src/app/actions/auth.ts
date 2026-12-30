@@ -13,6 +13,9 @@ import { getAuthRepo } from '@/lib/repo'
 import { z } from 'zod'
 import type { ActionResult } from '@/lib/types'
 
+const RATE_LIMIT_MAX = 5
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
+
 const registerSchema = z.object({
   email: z.string().email('כתובת מייל לא תקינה').toLowerCase(),
   password: z.string().min(6, 'הסיסמה חייבת להכיל לפחות 6 תווים'),
@@ -74,11 +77,24 @@ export async function login(
   }
 
   const authRepo = await getAuthRepo()
+  const rateLimitKey = `login:${parsed.data.email}`
+
+  const attempts = await authRepo.countRecentAttempts(rateLimitKey, RATE_LIMIT_WINDOW_MS)
+  if (attempts >= RATE_LIMIT_MAX) {
+    return { error: 'יותר מדי ניסיונות כושלים. נסה שוב בעוד 15 דקות.' }
+  }
+
   const user = await authRepo.getUserByEmail(parsed.data.email)
-  if (!user) return { error: 'מייל או סיסמה שגויים' }
+  if (!user) {
+    await authRepo.recordAttempt(rateLimitKey, RATE_LIMIT_WINDOW_MS)
+    return { error: `לא קיים חשבון עם כתובת המייל ${parsed.data.email}` }
+  }
 
   const match = await verifyPassword(parsed.data.password, user.passwordHash)
-  if (!match) return { error: 'מייל או סיסמה שגויים' }
+  if (!match) {
+    await authRepo.recordAttempt(rateLimitKey, RATE_LIMIT_WINDOW_MS)
+    return { error: 'הסיסמה שגויה' }
+  }
 
   const householdId = await authRepo.getUserHouseholdId(user.id)
   const token = await signSession({ userId: user.id, householdId, name: user.displayName })
@@ -179,8 +195,20 @@ export async function joinHousehold(
   if (!code) return { error: 'נא להזין קוד הזמנה' }
 
   const authRepo = await getAuthRepo()
+  const rateLimitKey = `invite:${session.userId}`
+
+  const attempts = await authRepo.countRecentAttempts(rateLimitKey, RATE_LIMIT_WINDOW_MS)
+  if (attempts >= RATE_LIMIT_MAX) {
+    return { error: 'יותר מדי ניסיונות כושלים. נסה שוב בעוד 15 דקות.' }
+  }
+
   const result = await authRepo.redeemInvite({ code, usedBy: session.userId })
-  if (!result) return { error: 'הקוד לא תקין או שפג תוקפו' }
+  if ('error' in result) {
+    await authRepo.recordAttempt(rateLimitKey, RATE_LIMIT_WINDOW_MS)
+    if (result.error === 'expired') return { error: `קוד ההזמנה ${code} פג תוקפו` }
+    if (result.error === 'already_used') return { error: `קוד ההזמנה ${code} כבר נוצל` }
+    return { error: `קוד ההזמנה ${code} לא קיים` }
+  }
 
   await authRepo.addHouseholdMember({
     householdId: result.householdId,

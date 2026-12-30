@@ -107,6 +107,16 @@ export const purchases = shoppingSchema.table('purchases', {
   completedBy: text('completed_by').notNull(),
 })
 
+export const rateLimitAttempts = shoppingSchema.table(
+  'rate_limit_attempts',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    key: text('key').notNull(),
+    attemptedAt: timestamp('attempted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('rate_limit_attempts_key_idx').on(t.key)]
+)
+
 export const purchaseItems = shoppingSchema.table(
   'purchase_items',
   {

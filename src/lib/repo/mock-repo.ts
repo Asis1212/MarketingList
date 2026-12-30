@@ -473,6 +473,7 @@ export class MockAuthRepository implements AuthRepository {
   private households: Household[] = []
   private members: HouseholdMember[] = []
   private invites: { id: number; householdId: number; createdBy: number; code: string; expiresAt: Date; usedBy: number | null }[] = []
+  private attempts: { key: string; attemptedAt: Date }[] = []
   private nextUserId = 1
   private nextHouseholdId = 1
   private nextMemberId = 1
@@ -533,11 +534,11 @@ export class MockAuthRepository implements AuthRepository {
     this.invites.push({ id: this.nextInviteId++, ...params, usedBy: null })
   }
 
-  async redeemInvite(params: { code: string; usedBy: number }): Promise<{ householdId: number } | null> {
-    const invite = this.invites.find(
-      (i) => i.code === params.code && !i.usedBy && i.expiresAt > new Date()
-    )
-    if (!invite) return null
+  async redeemInvite(params: { code: string; usedBy: number }): Promise<{ householdId: number } | { error: 'not_found' | 'expired' | 'already_used' }> {
+    const invite = this.invites.find((i) => i.code === params.code)
+    if (!invite) return { error: 'not_found' }
+    if (invite.usedBy !== null) return { error: 'already_used' }
+    if (invite.expiresAt <= new Date()) return { error: 'expired' }
     invite.usedBy = params.usedBy
     return { householdId: invite.householdId }
   }
@@ -555,5 +556,16 @@ export class MockAuthRepository implements AuthRepository {
 
   async getPasswordChangedAt(userId: number): Promise<Date | null> {
     return this.users.find((u) => u.id === userId)?.passwordChangedAt ?? null
+  }
+
+  async countRecentAttempts(key: string, windowMs: number): Promise<number> {
+    const since = new Date(Date.now() - windowMs)
+    return this.attempts.filter((a) => a.key === key && a.attemptedAt >= since).length
+  }
+
+  async recordAttempt(key: string, windowMs: number): Promise<void> {
+    const cutoff = new Date(Date.now() - windowMs)
+    this.attempts = this.attempts.filter((a) => !(a.key === key && a.attemptedAt < cutoff))
+    this.attempts.push({ key, attemptedAt: new Date() })
   }
 }

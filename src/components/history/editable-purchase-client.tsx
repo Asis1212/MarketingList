@@ -151,6 +151,7 @@ export function EditablePurchaseClient({ purchase }: EditablePurchaseClientProps
         toast.error(result.error)
         setConfirmDelete(false)
       }
+      // on success, deletePurchase redirects server-side — no client action needed
     })
   }
 

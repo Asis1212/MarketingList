@@ -17,7 +17,6 @@
 ## 🔧 Enhancements
 | ID | Priority | Status | Description | Notes |
 |----|----------|--------|-------------|-------|
-| E-001 | 🟡 P2 | New | Rate limiting on login and invite codes | Protects the public URL from guessing |
 
 ## 💡 Ideas
 | ID | Priority | Status | Description | Notes |
@@ -33,3 +32,4 @@
 | F-003 | Done | Require total cost when completing a purchase | 2026-12-30 |
 | F-004 | Done | Loading indicator during page navigation and app open | 2026-12-30 |
 | E-002 | Done | Verify the registration flow matches PLAN.md | 2026-12-30 |
+| E-001 | Done | Rate limiting on login and invite codes | 2026-12-30 |

@@ -85,8 +85,10 @@ export interface AuthRepository {
   redeemInvite(params: {
     code: string
     usedBy: number
-  }): Promise<{ householdId: number } | null>
+  }): Promise<{ householdId: number } | { error: 'not_found' | 'expired' | 'already_used' }>
   getUserHouseholdId(userId: number): Promise<number | null>
   updatePassword(userId: number, passwordHash: string): Promise<void>
   getPasswordChangedAt(userId: number): Promise<Date | null>
+  countRecentAttempts(key: string, windowMs: number): Promise<number>
+  recordAttempt(key: string, windowMs: number): Promise<void>
 }

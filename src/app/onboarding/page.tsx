@@ -5,6 +5,7 @@ import { createHousehold, joinHousehold } from '@/app/actions/auth'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Home, Users } from 'lucide-react'
+import { getActionErrorMessage, isRedirectError } from '@/lib/action-error'
 
 export default function OnboardingPage() {
   const [mode, setMode] = useState<'choose' | 'join'>('choose')
@@ -14,19 +15,31 @@ export default function OnboardingPage() {
   async function handleCreate() {
     setError(null)
     setPending(true)
-    const result = await createHousehold()
-    setPending(false)
-    if (result?.error) setError(result.error)
+    try {
+      const result = await createHousehold()
+      if (result?.error) setError(result.error)
+    } catch (e) {
+      if (isRedirectError(e)) throw e
+      setError(getActionErrorMessage(e))
+    } finally {
+      setPending(false)
+    }
   }
 
   async function handleJoin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
     setPending(true)
-    const formData = new FormData(e.currentTarget)
-    const result = await joinHousehold(formData)
-    setPending(false)
-    if (result?.error) setError(result.error)
+    try {
+      const formData = new FormData(e.currentTarget)
+      const result = await joinHousehold(formData)
+      if (result?.error) setError(result.error)
+    } catch (e) {
+      if (isRedirectError(e)) throw e
+      setError(getActionErrorMessage(e))
+    } finally {
+      setPending(false)
+    }
   }
 
   return (

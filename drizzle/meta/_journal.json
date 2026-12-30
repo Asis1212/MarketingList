@@ -29,6 +29,13 @@
       "when": 1798634447197,
       "tag": "0003_dear_romulus",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798649848797,
+      "tag": "0004_pale_warstar",
+      "breakpoints": true
     }
   ]
 }

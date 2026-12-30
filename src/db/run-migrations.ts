@@ -81,6 +81,19 @@ async function run() {
     console.log('Migration 0003 already applied, skipping.')
   }
 
+  if (!appliedHashes.has('0004_pale_warstar')) {
+    console.log('Applying migration 0004...')
+    const sql0004 = readFileSync(path.join(process.cwd(), 'drizzle/0004_pale_warstar.sql'), 'utf8')
+    for (const stmt of sql0004.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean)) {
+      await sql.query(stmt)
+    }
+    const entry = journal.entries.find((e: { tag: string }) => e.tag === '0004_pale_warstar')
+    await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${entry.tag}, ${entry.when})`
+    console.log('Migration 0004 applied.')
+  } else {
+    console.log('Migration 0004 already applied, skipping.')
+  }
+
   console.log('All migrations complete.')
 }
 

@@ -6,6 +6,7 @@ import { login } from '@/app/actions/auth'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ShoppingCart } from 'lucide-react'
+import { getActionErrorMessage, isRedirectError } from '@/lib/action-error'
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
@@ -15,10 +16,16 @@ export default function LoginPage() {
     e.preventDefault()
     setError(null)
     setPending(true)
-    const formData = new FormData(e.currentTarget)
-    const result = await login(formData)
-    setPending(false)
-    if (result?.error) setError(result.error)
+    try {
+      const formData = new FormData(e.currentTarget)
+      const result = await login(formData)
+      if (result?.error) setError(result.error)
+    } catch (e) {
+      if (isRedirectError(e)) throw e
+      setError(getActionErrorMessage(e))
+    } finally {
+      setPending(false)
+    }
   }
 
   return (

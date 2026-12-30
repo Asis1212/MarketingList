@@ -455,10 +455,11 @@ describe('AuthRepository — registration flow', () => {
     // New user redeems invite
     const joiner = await auth.createUser({ email: 'joiner@test.com', passwordHash: 'h', displayName: 'Joiner' })
     const result = await auth.redeemInvite({ code: 'ABC123', usedBy: joiner.id })
-    expect(result).not.toBeNull()
-    expect(result!.householdId).toBe(household.id)
+    expect('householdId' in result).toBe(true)
+    const householdId = (result as { householdId: number }).householdId
+    expect(householdId).toBe(household.id)
 
-    await auth.addHouseholdMember({ householdId: result!.householdId, userId: joiner.id, role: 'member' })
+    await auth.addHouseholdMember({ householdId, userId: joiner.id, role: 'member' })
 
     const members = await auth.getHouseholdMembers(household.id)
     const joinerMember = members.find((m) => m.userId === joiner.id)
@@ -479,7 +480,8 @@ describe('AuthRepository — registration flow', () => {
     // Second redemption of the same code must fail
     const user2 = await auth.createUser({ email: 'u2@test.com', passwordHash: 'h', displayName: 'U2' })
     const second = await auth.redeemInvite({ code: 'USED01', usedBy: user2.id })
-    expect(second).toBeNull()
+    expect('error' in second).toBe(true)
+    expect((second as { error: string }).error).toBe('already_used')
   })
 
   it('rejects an expired invite code', async () => {
@@ -491,6 +493,55 @@ describe('AuthRepository — registration flow', () => {
 
     const user = await auth.createUser({ email: 'u3@test.com', passwordHash: 'h', displayName: 'U3' })
     const result = await auth.redeemInvite({ code: 'EXP001', usedBy: user.id })
-    expect(result).toBeNull()
+    expect('error' in result).toBe(true)
+    expect((result as { error: string }).error).toBe('expired')
+  })
+})
+
+describe('AuthRepository — rate limiting', () => {
+  const WINDOW = 15 * 60 * 1000
+  const MAX = 5
+  let auth: AuthRepository
+
+  beforeEach(() => {
+    auth = makeAuthRepo()
+  })
+
+  it('allows attempts below the limit', async () => {
+    for (let i = 0; i < MAX; i++) {
+      await auth.recordAttempt('login:test@test.com', WINDOW)
+    }
+    const count = await auth.countRecentAttempts('login:test@test.com', WINDOW)
+    expect(count).toBe(MAX)
+  })
+
+  it('blocks after the limit is reached (attempt after MAX is counted)', async () => {
+    for (let i = 0; i < MAX; i++) {
+      await auth.recordAttempt('login:block@test.com', WINDOW)
+    }
+    // Simulate what the action does: check count >= MAX before the 6th attempt
+    const count = await auth.countRecentAttempts('login:block@test.com', WINDOW)
+    expect(count).toBeGreaterThanOrEqual(MAX)
+  })
+
+  it('does not count attempts outside the window', async () => {
+    // Record attempts with a 10 ms window, then wait for it to expire
+    const shortWindow = 10
+    for (let i = 0; i < 3; i++) {
+      await auth.recordAttempt('login:old@test.com', shortWindow)
+    }
+    await new Promise((r) => setTimeout(r, 20))
+
+    // Now count with the same short window — attempts are outside it
+    const count = await auth.countRecentAttempts('login:old@test.com', shortWindow)
+    expect(count).toBe(0)
+  })
+
+  it('keys are independent — attempts on one key do not affect another', async () => {
+    for (let i = 0; i < MAX; i++) {
+      await auth.recordAttempt('login:a@test.com', WINDOW)
+    }
+    const otherCount = await auth.countRecentAttempts('login:b@test.com', WINDOW)
+    expect(otherCount).toBe(0)
   })
 })

@@ -12,7 +12,9 @@ export default async function PurchaseDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const purchase = await getPurchaseById(Number(id))
+  const numericId = Number(id)
+  if (!Number.isInteger(numericId) || numericId <= 0) notFound()
+  const purchase = await getPurchaseById(numericId)
   if (!purchase) notFound()
 
   return (
