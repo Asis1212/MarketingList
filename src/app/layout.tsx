@@ -3,6 +3,7 @@ import { Rubik } from 'next/font/google'
 import './globals.css'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/components/theme-provider'
+import { NavigationProgress } from '@/components/navigation-progress'
 
 const rubik = Rubik({
   subsets: ['latin', 'hebrew'],
@@ -42,6 +43,7 @@ export default function RootLayout({
     <html lang="he" dir="rtl" className={`${rubik.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col font-[family-name:var(--font-rubik)] antialiased">
         <ThemeProvider>
+          <NavigationProgress />
           {children}
           <Toaster />
         </ThemeProvider>
