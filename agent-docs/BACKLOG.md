@@ -13,7 +13,6 @@
 ## ✨ Features
 | ID | Priority | Status | Description | Notes |
 |----|----------|--------|-------------|-------|
-| F-002 | 🟡 P2 | New | Scan receipt to auto-fill item prices | Camera/image upload in the complete-purchase dialog; Claude Vision extracts prices; unmatched items stay editable |
 
 ## 🔧 Enhancements
 | ID | Priority | Status | Description | Notes |
@@ -29,3 +28,4 @@
 | ID | Status | Description | Closed on |
 |----|--------|-------------|-----------|
 | F-001 | Done | Change / reset password (Part A — change password while logged in) | 2026-12-30 |
+| F-002 | Done | Scan receipt to auto-fill item prices (Tesseract.js, client-side OCR) | 2026-12-30 |
