@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { MockRepository } from '@/lib/repo/mock-repo'
-import type { ShoppingRepository } from '@/lib/repo/types'
+import { MockRepository, MockAuthRepository } from '@/lib/repo/mock-repo'
+import type { ShoppingRepository, AuthRepository } from '@/lib/repo/types'
 
 // Tests run against the ShoppingRepository interface, not the mock directly
 function makeRepo(): ShoppingRepository {
   return new MockRepository()
+}
+
+function makeAuthRepo(): AuthRepository {
+  return new MockAuthRepository()
 }
 
 describe('ShoppingRepository', () => {
@@ -407,5 +411,86 @@ describe('ShoppingRepository', () => {
         expect(c.icon).toBeTruthy()
       }
     })
+  })
+})
+
+describe('AuthRepository — registration flow', () => {
+  let auth: AuthRepository
+
+  beforeEach(() => {
+    auth = makeAuthRepo()
+  })
+
+  it('register creates only the user, no household', async () => {
+    const user = await auth.createUser({ email: 'a@test.com', passwordHash: 'h', displayName: 'A' })
+    expect(user.id).toBeGreaterThan(0)
+
+    // No household membership should exist yet
+    const householdId = await auth.getUserHouseholdId(user.id)
+    expect(householdId).toBeNull()
+  })
+
+  it('createHousehold makes the user its owner', async () => {
+    const user = await auth.createUser({ email: 'b@test.com', passwordHash: 'h', displayName: 'B' })
+    const household = await auth.createHousehold()
+    await auth.addHouseholdMember({ householdId: household.id, userId: user.id, role: 'owner' })
+
+    const members = await auth.getHouseholdMembers(household.id)
+    expect(members.length).toBe(1)
+    expect(members[0].userId).toBe(user.id)
+    expect(members[0].role).toBe('owner')
+
+    const hid = await auth.getUserHouseholdId(user.id)
+    expect(hid).toBe(household.id)
+  })
+
+  it('joining with a valid code adds the user as a member', async () => {
+    // Owner creates household and invite
+    const owner = await auth.createUser({ email: 'owner@test.com', passwordHash: 'h', displayName: 'Owner' })
+    const household = await auth.createHousehold()
+    await auth.addHouseholdMember({ householdId: household.id, userId: owner.id, role: 'owner' })
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    await auth.createInvite({ householdId: household.id, createdBy: owner.id, code: 'ABC123', expiresAt })
+
+    // New user redeems invite
+    const joiner = await auth.createUser({ email: 'joiner@test.com', passwordHash: 'h', displayName: 'Joiner' })
+    const result = await auth.redeemInvite({ code: 'ABC123', usedBy: joiner.id })
+    expect(result).not.toBeNull()
+    expect(result!.householdId).toBe(household.id)
+
+    await auth.addHouseholdMember({ householdId: result!.householdId, userId: joiner.id, role: 'member' })
+
+    const members = await auth.getHouseholdMembers(household.id)
+    const joinerMember = members.find((m) => m.userId === joiner.id)
+    expect(joinerMember).toBeDefined()
+    expect(joinerMember!.role).toBe('member')
+  })
+
+  it('rejects an already-used invite code', async () => {
+    const owner = await auth.createUser({ email: 'o2@test.com', passwordHash: 'h', displayName: 'O' })
+    const household = await auth.createHousehold()
+    await auth.addHouseholdMember({ householdId: household.id, userId: owner.id, role: 'owner' })
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    await auth.createInvite({ householdId: household.id, createdBy: owner.id, code: 'USED01', expiresAt })
+
+    const user1 = await auth.createUser({ email: 'u1@test.com', passwordHash: 'h', displayName: 'U1' })
+    await auth.redeemInvite({ code: 'USED01', usedBy: user1.id })
+
+    // Second redemption of the same code must fail
+    const user2 = await auth.createUser({ email: 'u2@test.com', passwordHash: 'h', displayName: 'U2' })
+    const second = await auth.redeemInvite({ code: 'USED01', usedBy: user2.id })
+    expect(second).toBeNull()
+  })
+
+  it('rejects an expired invite code', async () => {
+    const owner = await auth.createUser({ email: 'o3@test.com', passwordHash: 'h', displayName: 'O' })
+    const household = await auth.createHousehold()
+    await auth.addHouseholdMember({ householdId: household.id, userId: owner.id, role: 'owner' })
+    const expiredAt = new Date(Date.now() - 1000) // already expired
+    await auth.createInvite({ householdId: household.id, createdBy: owner.id, code: 'EXP001', expiresAt: expiredAt })
+
+    const user = await auth.createUser({ email: 'u3@test.com', passwordHash: 'h', displayName: 'U3' })
+    const result = await auth.redeemInvite({ code: 'EXP001', usedBy: user.id })
+    expect(result).toBeNull()
   })
 })
