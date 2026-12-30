@@ -1,105 +1,87 @@
 # F-002 — Scan Receipt to Auto-fill Prices
-**Priority:** 🟡 P2 · **Status:** New
+**Priority:** 🟡 P2 · **Status:** Done
 
 ## Goal
-Let the user photograph (or upload) the store receipt inside the "סיום קנייה" dialog.
-The app runs OCR on the image in the browser using Tesseract.js (free, no API key), parses the receipt text to extract prices, and matches them against the cart items.
-Matched prices are pre-filled automatically; items that could not be matched stay blank so the user can fill them in manually.
+Let the user upload a digital receipt PDF inside the "סיום קנייה" dialog.
+The app extracts the text layer from the PDF in the browser using PDF.js (no server, no OCR), parses the receipt to extract unit prices, and matches them against the cart items.
+Matched prices are pre-filled automatically; unmatched items stay blank.
 
 ## User flow
 ```
 "סיום קנייה" dialog opens
-  → "סרוק קבלה" button appears above the price list
-  → user taps it → native camera / file picker opens
-  → OCR runs in the browser → spinner replaces the button while parsing
-  → matched prices fill in; unmatched rows show a yellow highlight
+  → "העלה קבלה PDF" button appears above the price list
+  → user taps it → native file picker opens (PDF only)
+  → PDF.js extracts text in the browser → matched prices fill in
+  → unmatched rows show a yellow highlight
   → user edits any missing/wrong prices → "סיים קנייה" as normal
 ```
 
 ## Architecture
 
 ### No API route needed
-OCR runs entirely in the browser with Tesseract.js. No image is sent to any server.
+PDF text extraction runs entirely in the browser with PDF.js. No file is sent to any server.
 
 ### Dependency
 ```
-npm install tesseract.js
+pdfjs-dist  (already installed)
 ```
-Tesseract.js downloads the Hebrew + English language pack (~10 MB) on first use and caches it in IndexedDB. Subsequent scans are fast.
+PDF.js reads the text layer of a digital receipt (from an email or store app). No language pack download needed — it reads existing text, not images.
+
+### Why PDF and not photo
+Digital receipts from Israeli supermarket apps (Rami Levi, etc.) are PDFs with a proper text layer.
+Photos produce noisy OCR output with Hebrew bidi control characters mixed with Latin garbage, making parsing unreliable.
 
 ### Client — `CompletePurchaseDialog`
-1. Add a hidden `<input type="file" accept="image/*" capture="environment" ref={fileInputRef}>`.
-2. Add a `"סרוק קבלה"` button (camera icon) above the price list. On click: trigger `fileInputRef.current.click()`.
-3. On file selected: call `scanReceipt(file, cartItems)` — a pure utility function (see below).
+1. Add a hidden `<input type="file" accept="application/pdf" ref={fileInputRef}>`.
+2. Add a "העלה קבלה PDF" button (file icon) above the price list. On click: trigger `fileInputRef.current.click()`.
+3. On file selected: call `scanReceiptPdf(file, cartItems)`.
 4. While scanning: show a spinner on the button, disable other controls.
 5. On success: merge returned prices into `prices` state. Mark rows whose id appears in `unmatched` with a yellow ring (`ring-2 ring-yellow-400`).
-6. On error: show a toast "הסריקה נכשלה, מלא ידנית"; leave all prices as-is.
+6. On error: show a toast "העלאה נכשלה, מלא ידנית".
 
 ### Utility — `src/lib/scan-receipt.ts`
 ```
-scanReceipt(file: File, cartItems: { id: number; name: string }[])
+scanReceiptPdf(file: File, cartItems: { id: number; name: string }[])
   → Promise<{ matches: { id: number; unitPrice: number }[]; unmatched: number[] }>
 ```
 
-**Step 1 — OCR**
-```ts
-import Tesseract from 'tesseract.js'
-const { data: { text } } = await Tesseract.recognize(file, 'heb+eng', { logger: () => {} })
-```
+**Step 1 — Extract text items with positions**
+Use PDF.js `getTextContent()` — returns an array of `{ str, transform }` items where `transform[4]` = x and `transform[5]` = y.
 
-**Step 2 — Parse receipt lines into (name, price) entries**
+**Step 2 — Group tokens by row (y position)**
+Tokens within 4px of each other in y belong to the same row.
 
-Israeli receipts have two layouts:
-- Same line: `חלב תנובה 3%    6.90`
-- Price on next line (product name too long):
-  ```
-  מיץ תפוזים טרופיקנה 1 ליטר
-  12.90
-  ```
+**Step 3 — Parse each row into (name, unitPrice)**
 
-Use a **sliding-window parser**:
-1. Split text into lines, trim each.
-2. Walk lines with an index `i`. For each line:
-   - If the line matches `PRICE_ONLY` (`^\d+[.,]\d{2}$` or `^\d+[.,]\d{1,2}\s*₪?$`):
-     → treat line `i-1` (and optionally `i-2`) as the product name, price = this line.
-   - Else if the line matches `NAME_AND_PRICE` (`.+\s+\d+[.,]\d{2}$`):
-     → split on the last whitespace run before the number; name = left part, price = right part.
-   - Otherwise: skip.
-3. Result: array of `{ rawName: string; price: number }`.
+The Rami Levi PDF layout (tokens grouped by x column, RTL):
+| x range | content |
+|---------|---------|
+| ~400–550 | Product name (Hebrew, may span 2 y rows for the name + barcode below) |
+| ~270–290 | Quantity unit (`יח` / `ק"ג`) + quantity value |
+| ~185–210 | Unit price — `₪` then digits then `.XX` |
+| ~40–60   | Line total — `₪` then digits then `.XX` |
 
-**Step 3 — Fuzzy match against cart items**
+For each row:
+- Collect name tokens (x > 350, excluding barcode rows which are only digits).
+- Collect unit price tokens (185 ≤ x ≤ 215): join `₪` + integer + `.XX` → parse as number.
+- If name and unit price are present → emit `{ rawName, unitPrice }`.
 
-For each cart item, find the best-matching receipt entry:
-1. Normalize both strings: strip punctuation, collapse whitespace, lowercase.
-2. Try `receiptName.includes(cartName)` or `cartName.includes(receiptName)`.
-3. If no direct include match, compute Levenshtein distance (small inline implementation, no library).
-   - Accept match if `distance / max(len1, len2) ≤ 0.4` (at most 40% edit distance).
-4. Take the receipt entry with the lowest distance. If no entry passes the threshold → unmatched.
+Skip discount rows (line starting with `-` at x≈46).
 
-**Step 4 — Return**
-```ts
-return { matches: [...], unmatched: [...] }
-```
+**Step 4 — Fuzzy match against cart items**
+Same as before: normalize → substring check → Levenshtein with ≤40% ratio threshold.
 
-### Levenshtein (inline, no library)
-~15-line standard DP implementation. Only called on strings that failed `includes`, so it runs on a small set.
-
-## File validation (client-side, before OCR)
+## File validation
 | Situation | Behaviour |
 |-----------|-----------|
-| File > 10 MB | Show toast "הקובץ גדול מדי (מקסימום 10MB)"; abort |
-| Non-image MIME type | Show toast "יש לבחור קובץ תמונה"; abort |
-| Tesseract error | Show toast "הסריקה נכשלה, מלא ידנית"; leave prices unchanged |
-| No prices found in text | Show toast "לא נמצאו מחירים בקבלה"; all items unmatched |
+| File > 10 MB | Toast "הקובץ גדול מדי"; abort |
+| Non-PDF MIME | Toast "יש לבחור קובץ PDF"; abort |
+| PDF.js error | Toast "העלאה נכשלה, מלא ידנית" |
+| No prices found | Toast "לא נמצאו מחירים בקבלה"; all items unmatched |
 
 ## Done when
-- Tapping "סרוק קבלה" opens the camera/file picker on mobile.
-- After a valid receipt photo, matched item prices are pre-filled with the correct ₪ values.
-- Items whose name wraps to the next line on the receipt are matched correctly.
+- Tapping "העלה קבלה PDF" opens the file picker filtered to PDFs.
+- After uploading a valid Rami Levi receipt PDF, matched item prices are pre-filled.
 - Items the parser could not match remain blank and show a yellow highlight.
 - Submitting the dialog after scanning works exactly as before.
-- No image data leaves the device.
-
-## Open questions
-- Should the parser also try to extract the store name and receipt total and pre-fill those fields? (Nice to have, can be added later.)
-- File size limit: 10 MB is conservative for a phone photo. Can tighten to 5 MB if needed.
+- No file data leaves the device.

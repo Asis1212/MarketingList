@@ -11,10 +11,10 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Camera, Loader2 } from 'lucide-react'
+import { FileText, Loader2 } from 'lucide-react'
 import type { Product, Category, ProductSuggestion } from '@/lib/types'
 import { completePurchase } from '@/app/actions/purchases'
-import { scanReceipt } from '@/lib/scan-receipt'
+import { scanReceiptPdf } from '@/lib/scan-receipt'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -63,7 +63,6 @@ function DialogBody({
   function handlePriceChange(id: number, value: string) {
     setPrices((prev) => ({ ...prev, [id]: value }))
     setTotalOverride('')
-    // User manually filled in an unmatched item — remove yellow highlight
     if (value) {
       setUnmatchedIds((prev) => { const next = new Set(prev); next.delete(id); return next })
     }
@@ -75,12 +74,11 @@ function DialogBody({
 
   async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    // Reset so the same file can be re-selected
     e.target.value = ''
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('יש לבחור קובץ תמונה')
+    if (file.type !== 'application/pdf') {
+      toast.error('יש לבחור קובץ PDF')
       return
     }
     if (file.size > MAX_FILE_BYTES) {
@@ -91,7 +89,7 @@ function DialogBody({
     setScanning(true)
     try {
       const items = cartItems.map((p) => ({ id: p.id, name: p.name }))
-      const result = await scanReceipt(file, items)
+      const result = await scanReceiptPdf(file, items)
 
       if (result.matches.length === 0) {
         toast.error('לא נמצאו מחירים בקבלה, מלא ידנית')
@@ -113,7 +111,7 @@ function DialogBody({
         }
       }
     } catch {
-      toast.error('הסריקה נכשלה, מלא ידנית')
+      toast.error('העלאה נכשלה, מלא ידנית')
     } finally {
       setScanning(false)
     }
@@ -159,12 +157,11 @@ function DialogBody({
           {totalItems} פריטים בעגלה
         </p>
 
-        {/* Scan button */}
+        {/* PDF scan button */}
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
-          capture="environment"
+          accept="application/pdf"
           className="hidden"
           onChange={handleFileSelected}
         />
@@ -178,12 +175,12 @@ function DialogBody({
           {scanning ? (
             <>
               <Loader2 className="h-4 w-4 me-2 animate-spin" />
-              סורק קבלה…
+              קורא קבלה…
             </>
           ) : (
             <>
-              <Camera className="h-4 w-4 me-2" />
-              סרוק קבלה
+              <FileText className="h-4 w-4 me-2" />
+              העלה קבלה PDF
             </>
           )}
         </Button>

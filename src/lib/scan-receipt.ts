@@ -1,62 +1,135 @@
-import Tesseract from 'tesseract.js'
+import type { TextItem } from 'pdfjs-dist/types/src/display/api'
 
 export interface ScanResult {
   matches: { id: number; unitPrice: number }[]
   unmatched: number[]
 }
 
-// ─── Receipt line parser ───────────────────────────────────────────────────
-
 export interface ReceiptEntry {
   rawName: string
   unitPrice: number
 }
 
-// Israeli receipt price line: contains "x <number>" where number is the unit price.
-// e.g. "4.41  ק"פ 0.496 x  8.90  104" or "17.80  יחידה 2 x  8.90"
-const PRICE_LINE = /\bx\s+(\d+[.,]\d{1,2})/
+// ─── PDF text extraction ───────────────────────────────────────────────────
 
-function isPriceLine(line: string): boolean {
-  return PRICE_LINE.test(line)
+interface PdfToken {
+  str: string
+  x: number
+  y: number
 }
 
-function isDiscountLine(line: string): boolean {
-  return line.startsWith('-')
+async function extractTokens(file: File): Promise<PdfToken[]> {
+  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist')
+  GlobalWorkerOptions.workerSrc = new URL(
+    'pdfjs-dist/build/pdf.worker.min.mjs',
+    import.meta.url
+  ).toString()
+
+  const buffer = await file.arrayBuffer()
+  const doc = await getDocument({
+    data: new Uint8Array(buffer),
+    useWorkerFetch: false,
+    useSystemFonts: true,
+  }).promise
+
+  const tokens: PdfToken[] = []
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p)
+    const content = await page.getTextContent()
+    for (const item of content.items as TextItem[]) {
+      if (item.str.trim()) {
+        tokens.push({ str: item.str, x: Math.round(item.transform[4]), y: Math.round(item.transform[5]) })
+      }
+    }
+  }
+  return tokens
 }
 
-function isBarcodeOnlyLine(line: string): boolean {
-  return /^\d{6,}$/.test(line)
+// ─── Receipt parser ────────────────────────────────────────────────────────
+
+// Rami Levi PDF column layout (approximate x ranges):
+//   Name tokens:       x > 350  (Hebrew product name, RTL)
+//   Unit price tokens: 180 ≤ x ≤ 220  (₪, integer part, ".XX")
+//   Discount marker:   x ≈ 46, str = "-"
+
+function groupByRow(tokens: PdfToken[]): Map<number, PdfToken[]> {
+  const rows = new Map<number, PdfToken[]>()
+  for (const t of tokens) {
+    // Snap y to nearest 4px bucket so tokens on the same visual row merge
+    const bucket = Math.round(t.y / 4) * 4
+    if (!rows.has(bucket)) rows.set(bucket, [])
+    rows.get(bucket)!.push(t)
+  }
+  return rows
 }
 
-function parseUnitPrice(line: string): number {
-  const m = PRICE_LINE.exec(line)
-  if (!m) return NaN
-  return parseFloat(m[1].replace(',', '.'))
+function joinPrice(tokens: PdfToken[]): number {
+  // Price tokens look like: ["₪", "16", ".90"] or ["₪", "9", ".90"]
+  const parts = tokens
+    .filter((t) => t.str !== '₪' && /^[\d.,]+$/.test(t.str))
+    .map((t) => t.str)
+  if (parts.length === 0) return NaN
+  return parseFloat(parts.join('').replace(',', '.'))
 }
 
-export function parseReceiptText(text: string): ReceiptEntry[] {
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+function isBarcodeLine(tokens: PdfToken[]): boolean {
+  return tokens.every((t) => /^[\d]+$/.test(t.str))
+}
+
+export function parseReceiptTokens(tokens: PdfToken[]): ReceiptEntry[] {
+  const rows = groupByRow(tokens)
+  const sortedYs = [...rows.keys()].sort((a, b) => b - a) // top→bottom (PDF y is bottom-up)
+
   const entries: ReceiptEntry[] = []
+  let pendingName = ''
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
+  for (const y of sortedYs) {
+    const row = rows.get(y)!
 
-    if (!isPriceLine(line)) continue
-    if (isDiscountLine(line)) continue
+    // Name tokens: x > 350, not barcode-only
+    const nameTokens = row.filter((t) => t.x > 350 && !/^\d{6,}$/.test(t.str))
+    // Unit price tokens: 180 ≤ x ≤ 220
+    const priceTokens = row.filter((t) => t.x >= 180 && t.x <= 220)
+    // Discount marker
+    const isDiscount = row.some((t) => t.x < 60 && t.str === '-')
 
-    // Find the previous non-empty line as the product name
-    const prev = lines[i - 1] ?? ''
+    if (isDiscount) {
+      pendingName = ''
+      continue
+    }
 
-    // Skip if no previous line, or previous line is itself a price/discount/barcode line
-    if (!prev) continue
-    if (isPriceLine(prev)) continue
-    if (isDiscountLine(prev)) continue
-    if (isBarcodeOnlyLine(prev)) continue
+    const hasName = nameTokens.length > 0 && !isBarcodeLine(nameTokens)
+    const hasPrice = priceTokens.length > 0
 
-    const unitPrice = parseUnitPrice(line)
-    if (isNaN(unitPrice) || unitPrice <= 0) continue
-
-    entries.push({ rawName: prev, unitPrice })
+    if (hasName && hasPrice) {
+      // Full item row: name + unit price on the same row
+      const rawName = nameTokens
+        .sort((a, b) => b.x - a.x) // RTL: highest x first
+        .map((t) => t.str)
+        .join(' ')
+        .trim()
+      const unitPrice = joinPrice(priceTokens)
+      if (!isNaN(unitPrice) && unitPrice > 0) {
+        entries.push({ rawName, unitPrice })
+      }
+      pendingName = ''
+    } else if (hasName && !hasPrice) {
+      // Name-only row (product name without price — price is on the next row)
+      pendingName = nameTokens
+        .sort((a, b) => b.x - a.x)
+        .map((t) => t.str)
+        .join(' ')
+        .trim()
+    } else if (!hasName && hasPrice && pendingName) {
+      // Price row for a pending name
+      const unitPrice = joinPrice(priceTokens)
+      if (!isNaN(unitPrice) && unitPrice > 0) {
+        entries.push({ rawName: pendingName, unitPrice })
+      }
+      pendingName = ''
+    } else {
+      pendingName = ''
+    }
   }
 
   return entries
@@ -89,23 +162,58 @@ export function levenshtein(a: string, b: string): number {
   return dp[m][n]
 }
 
+// Strip common Hebrew plural/possessive suffixes to get a rough stem.
+function stem(word: string): string {
+  return word
+    .replace(/ים$/, '')   // masculine plural: מלפפונים→מלפפונ
+    .replace(/ות$/, '')   // feminine plural: בננות→בננ
+    .replace(/יות$/, '')  // feminine plural variant
+    .replace(/ון$/, '')   // diminutive/singular: מלפפון→מלפפ
+    .replace(/ה$/, '')    // feminine singular
+    .replace(/ן$/, '')    // final nun variant
+    .replace(/ו$/, '')    // possessive/suffix variant
+}
+
+// Extract individual words from a normalized string and stem each one.
+function stemWords(s: string): string[] {
+  return s.split(' ').filter(Boolean).map(stem).filter((w) => w.length >= 3)
+}
+
+function stemsOverlap(aStems: string[], bStems: string[]): boolean {
+  if (aStems.length === 0 || bStems.length === 0) return false
+  // For multi-word cart names, require ALL cart stems to find a match in the receipt.
+  // For single-word cart names, one match is enough.
+  if (aStems.length === 1) {
+    return bStems.some((b) => aStems[0].startsWith(b) || b.startsWith(aStems[0]))
+  }
+  return aStems.every((a) => bStems.some((b) => a.startsWith(b) || b.startsWith(a)))
+}
+
 export function bestMatch(
   cartName: string,
   entries: ReceiptEntry[]
 ): ReceiptEntry | null {
   const normCart = normalize(cartName)
+  const cartStems = stemWords(normCart)
+
   let best: ReceiptEntry | null = null
   let bestScore = Infinity
 
   for (const entry of entries) {
     const normReceipt = normalize(entry.rawName)
 
-    // Direct substring match — high confidence
+    // 1. Direct substring match on normalized strings
     if (normReceipt.includes(normCart) || normCart.includes(normReceipt)) {
       return entry
     }
 
-    // Levenshtein fallback
+    // 2. Stem-word match: any cart word stem overlaps any receipt word stem
+    const receiptStems = stemWords(normReceipt)
+    if (stemsOverlap(cartStems, receiptStems)) {
+      return entry
+    }
+
+    // 3. Levenshtein fallback on full normalized strings
     const dist = levenshtein(normCart, normReceipt)
     const ratio = dist / Math.max(normCart.length, normReceipt.length)
     if (ratio < bestScore) {
@@ -114,21 +222,17 @@ export function bestMatch(
     }
   }
 
-  // Accept if edit distance is at most 40% of the longer string
   return bestScore <= 0.4 ? best : null
 }
 
 // ─── Public API ────────────────────────────────────────────────────────────
 
-export async function scanReceipt(
+export async function scanReceiptPdf(
   file: File,
   cartItems: { id: number; name: string }[]
 ): Promise<ScanResult> {
-  const { data: { text } } = await Tesseract.recognize(file, 'heb+eng', {
-    logger: () => {},
-  })
-
-  const entries = parseReceiptText(text)
+  const tokens = await extractTokens(file)
+  const entries = parseReceiptTokens(tokens)
 
   if (entries.length === 0) {
     return { matches: [], unmatched: cartItems.map((i) => i.id) }

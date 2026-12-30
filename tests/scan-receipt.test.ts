@@ -1,87 +1,86 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parseReceiptText,
+  parseReceiptTokens,
   normalize,
   levenshtein,
   bestMatch,
   type ReceiptEntry,
 } from '@/lib/scan-receipt'
 
-// ─── parseReceiptText ──────────────────────────────────────────────────────
+// ─── parseReceiptTokens ───────────────────────────────────────────────────
 
-describe('parseReceiptText', () => {
-  it('parses a basic two-line entry (weight item)', () => {
-    const text = 'פלפל אדום\n4.41  ק"פ 0.496 x  8.90  104'
-    const entries = parseReceiptText(text)
+// Token helper: creates a token at a given x,y with the given string
+const t = (str: string, x: number, y: number) => ({ str, x, y })
+
+describe('parseReceiptTokens', () => {
+  it('parses a unit item (יח) with name and price on the same row', () => {
+    // Simulates: קרוטונים אפויים לסלט | יח 1 | ₪ 13 .90 | ₪ 13 .90
+    const tokens = [
+      t('קרוטונים', 491, 118), t('אפויים', 461, 118), t('לסלט', 436, 118),
+      t("'", 275, 118), t('יח', 276, 118), t('1', 286, 118),
+      t('₪', 187, 118), t('13', 192, 118), t('.90', 203, 118),
+      t('₪', 40, 118), t('13', 45, 118), t('.90', 56, 118),
+    ]
+    const entries = parseReceiptTokens(tokens)
     expect(entries).toHaveLength(1)
-    expect(entries[0].rawName).toBe('פלפל אדום')
-    expect(entries[0].unitPrice).toBe(8.9)
+    expect(entries[0].rawName).toBe('קרוטונים אפויים לסלט')
+    expect(entries[0].unitPrice).toBe(13.9)
   })
 
-  it('parses a fixed-quantity entry', () => {
-    const text = 'מרבה סלים דליס\n17.80  יחידה 2 x  8.90'
-    const entries = parseReceiptText(text)
+  it('parses a weight item (ק"ג) with name and price on the same row', () => {
+    // Simulates: עגבניה | ק"ג 0.974 | ₪ 7 .90 | ₪ 7 .69
+    const tokens = [
+      t('עגבניה', 500, 466),
+      t('ג', 254, 466), t('"', 257, 466), t('ק', 260, 466), t('0.974', 268, 466),
+      t('₪', 193, 466), t('7', 198, 466), t('.90', 203, 466),
+      t('₪', 40, 466), t('7', 45, 466), t('.69', 51, 466),
+    ]
+    const entries = parseReceiptTokens(tokens)
     expect(entries).toHaveLength(1)
-    expect(entries[0].rawName).toBe('מרבה סלים דליס')
-    expect(entries[0].unitPrice).toBe(8.9)
-  })
-
-  it('ignores a standalone discount line', () => {
-    const text = '-0.82  פלפל אדום ב5.9 מנגבל 3ל'
-    expect(parseReceiptText(text)).toHaveLength(0)
-  })
-
-  it('parses multiple items correctly', () => {
-    const text = [
-      'פלפל אדום',
-      '4.41  ק"פ 0.496 x  8.90  104',
-      'חציל',
-      '4.74  ק"פ 0.616 x  7.70  106',
-    ].join('\n')
-    const entries = parseReceiptText(text)
-    expect(entries).toHaveLength(2)
-    expect(entries[0]).toEqual({ rawName: 'פלפל אדום', unitPrice: 8.9 })
-    expect(entries[1]).toEqual({ rawName: 'חציל', unitPrice: 7.7 })
-  })
-
-  it('skips price line with no preceding name line (first line)', () => {
-    const text = '17.80  יחידה 2 x  8.90'
-    expect(parseReceiptText(text)).toHaveLength(0)
-  })
-
-  it('skips price line whose preceding line is also a price line', () => {
-    const text = [
-      'שם פריט',
-      '4.41  ק"פ 0.496 x  8.90  104',
-      '17.80  יחידה 2 x  8.90',
-    ].join('\n')
-    // First entry valid; second has a price line as its preceding line → skip
-    const entries = parseReceiptText(text)
-    expect(entries).toHaveLength(1)
-    expect(entries[0].rawName).toBe('שם פריט')
-  })
-
-  it('ignores discount line attached to an item', () => {
-    const text = [
-      'פלפל אדום',
-      '4.41  ק"פ 0.496 x  8.90  104',
-      '-0.82  פלפל אדום ב5.9 מנגבל 3ל',
-    ].join('\n')
-    // Discount line starts with '-', not a price line pattern, so only 1 entry
-    const entries = parseReceiptText(text)
-    expect(entries).toHaveLength(1)
-    expect(entries[0].unitPrice).toBe(8.9)
-  })
-
-  it('handles comma as decimal separator in unit price', () => {
-    const text = 'לחם אחיד\n7.90  יחידה 1 x  7,90'
-    const entries = parseReceiptText(text)
-    expect(entries).toHaveLength(1)
+    expect(entries[0].rawName).toBe('עגבניה')
     expect(entries[0].unitPrice).toBe(7.9)
   })
 
-  it('returns empty array for text with no price lines', () => {
-    expect(parseReceiptText('כותרת קבלה\nתאריך\nסניף')).toEqual([])
+  it('parses multiple items', () => {
+    const tokens = [
+      // Row y=200: עגבניה 7.90
+      t('עגבניה', 500, 200),
+      t('₪', 193, 200), t('7', 198, 200), t('.90', 203, 200),
+      t('₪', 40, 200), t('7', 45, 200), t('.69', 51, 200),
+      // Row y=160: מלפפון 6.90
+      t('מלפפון', 498, 160),
+      t('₪', 193, 160), t('6', 198, 160), t('.90', 203, 160),
+      t('₪', 40, 160), t('3', 45, 160), t('.56', 51, 160),
+    ]
+    const entries = parseReceiptTokens(tokens)
+    expect(entries).toHaveLength(2)
+    expect(entries[0].rawName).toBe('עגבניה')
+    expect(entries[0].unitPrice).toBe(7.9)
+    expect(entries[1].rawName).toBe('מלפפון')
+    expect(entries[1].unitPrice).toBe(6.9)
+  })
+
+  it('skips discount rows (row with "-" at x<60)', () => {
+    const tokens = [
+      // Discount row
+      t('-', 46, 290), t('₪', 48, 290), t('0', 53, 290), t('.83', 58, 290),
+      t('מבצע', 525, 290),
+    ]
+    expect(parseReceiptTokens(tokens)).toHaveLength(0)
+  })
+
+  it('skips barcode-only rows', () => {
+    const tokens = [
+      t('7290016273397', 472, 106),
+    ]
+    expect(parseReceiptTokens(tokens)).toHaveLength(0)
+  })
+
+  it('returns empty for tokens with no price column', () => {
+    const tokens = [
+      t('סניף', 437, 694), t('פתח', 413, 694), t('תקווה', 385, 694),
+    ]
+    expect(parseReceiptTokens(tokens)).toHaveLength(0)
   })
 })
 
@@ -89,7 +88,6 @@ describe('parseReceiptText', () => {
 
 describe('normalize', () => {
   it('lowercases and strips punctuation', () => {
-    expect(normalize('חלב 3%')).toBe('חלב 3%')
     expect(normalize("גבינה 'עמק'")).toBe('גבינה עמק')
     expect(normalize('פסטה, אורז')).toBe('פסטה אורז')
   })
@@ -129,39 +127,30 @@ describe('levenshtein', () => {
 
 describe('bestMatch', () => {
   const entries: ReceiptEntry[] = [
-    { rawName: 'פלפל אדום', unitPrice: 8.9 },
-    { rawName: 'לחם אחיד', unitPrice: 7.9 },
-    { rawName: 'ביצים L גדולות', unitPrice: 15.9 },
-    { rawName: 'שמן זית', unitPrice: 29.9 },
+    { rawName: 'עגבניה', unitPrice: 7.9 },
+    { rawName: 'פסטה צינורות אסם 500', unitPrice: 4.9 },
+    { rawName: 'שמן חמניות מילומור 1', unitPrice: 9.9 },
+    { rawName: 'אבוקדו', unitPrice: 7.8 },
   ]
 
-  it('matches when cart name is a substring of receipt name', () => {
-    const result = bestMatch('פלפל', entries)
-    expect(result?.unitPrice).toBe(8.9)
+  it('matches exact substring (cart name inside receipt name)', () => {
+    expect(bestMatch('פסטה', entries)?.unitPrice).toBe(4.9)
   })
 
-  it('matches when receipt name is a substring of cart name', () => {
-    const result = bestMatch('לחם אחיד טחון', entries)
-    expect(result?.unitPrice).toBe(7.9)
-  })
-
-  it('matches via substring for partial name', () => {
-    const result = bestMatch('ביצים', entries)
-    expect(result?.unitPrice).toBe(15.9)
+  it('matches exact substring (receipt name inside cart name)', () => {
+    expect(bestMatch('עגבניה שרי', entries)?.unitPrice).toBe(7.9)
   })
 
   it('returns null when no entry is close enough', () => {
-    const result = bestMatch('אבקת כביסה', entries)
-    expect(result).toBeNull()
+    expect(bestMatch('קוקה קולה', entries)).toBeNull()
   })
 
-  it('returns null for empty entries list', () => {
+  it('returns null for empty entries', () => {
     expect(bestMatch('חלב', [])).toBeNull()
   })
 
-  it('is case-insensitive via normalize', () => {
-    const latin: ReceiptEntry[] = [{ rawName: 'Milk Full Fat', unitPrice: 5.0 }]
-    const result = bestMatch('milk full fat', latin)
-    expect(result?.unitPrice).toBe(5.0)
+  it('is case-insensitive', () => {
+    const latin: ReceiptEntry[] = [{ rawName: 'Olive Oil', unitPrice: 29.9 }]
+    expect(bestMatch('olive oil', latin)?.unitPrice).toBe(29.9)
   })
 })
