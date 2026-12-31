@@ -13,7 +13,6 @@
 ## ✨ Features
 | ID | Priority | Status | Description | Notes |
 |----|----------|--------|-------------|-------|
-| F-010 | 🟡 P2 | New | Paginate history list | Repo already returns `totalPages`; History page always passes `page: 1` — add "Load more" or infinite scroll |
 | F-011 | 🟡 P2 | New | Support more supermarket receipt PDF formats | `scan-receipt.ts` is hard-coded to Rami Levi column layout; add Shufersal / Victory profiles |
 | F-012 | 🟢 P3 | New | Rename the household | `households.name` exists but is never set via UI; add field in Settings |
 | F-013 | 🟢 P3 | New | Delete account (self-service) | Danger-zone in Settings with password re-confirmation |
@@ -58,6 +57,7 @@
 | F-007 | Done | Display name edit in Settings | 2026-12-31 |
 | F-008 | Done | Remove a household member (owner only) | 2026-12-31 |
 | F-009 | Done | Leave household (non-owner) | 2026-12-31 |
+| F-010 | Done | Paginate history list | 2026-12-31 |
 | F-006 | Done | Edit item name inline on the shopping list | 2026-12-31 |
 | F-001 | Done | Change / reset password (Part A — change password while logged in) | 2026-12-30 |
 | F-002 | Done | Scan receipt to auto-fill item prices (PDF.js, client-side text extraction) | 2026-12-30 |

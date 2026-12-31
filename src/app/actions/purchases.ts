@@ -12,6 +12,21 @@ import {
 } from '@/lib/validations'
 import type { ActionResult, Purchase, PurchaseWithItems } from '@/lib/types'
 
+export async function loadMorePurchases(
+  page: number
+): Promise<ActionResult<{ purchases: Purchase[]; totalPages: number }>> {
+  const session = await requireSession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+  if (!Number.isInteger(page) || page < 1) return { success: false, error: 'עמוד לא תקין' }
+  try {
+    const repo = await getRepo()
+    const result = await repo.getPurchaseHistory({ householdId: session.householdId, page })
+    return { success: true, data: result }
+  } catch {
+    return { success: false, error: 'שגיאה בטעינת ההיסטוריה' }
+  }
+}
+
 async function requireSession() {
   const session = await verifySession()
   if (!session || !session.householdId) return null
