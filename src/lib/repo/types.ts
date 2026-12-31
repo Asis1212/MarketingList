@@ -89,6 +89,7 @@ export interface AuthRepository {
   }): Promise<{ householdId: number } | { error: 'not_found' | 'expired' | 'already_used' }>
   getUserHouseholdId(userId: number): Promise<number | null>
   updatePassword(userId: number, passwordHash: string): Promise<void>
+  updateDisplayName(userId: number, displayName: string): Promise<void>
   getPasswordChangedAt(userId: number): Promise<Date | null>
   countRecentAttempts(key: string, windowMs: number): Promise<number>
   recordAttempt(key: string, windowMs: number): Promise<void>

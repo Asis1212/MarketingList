@@ -555,6 +555,16 @@ export class MockAuthRepository implements AuthRepository {
     user.passwordChangedAt = new Date()
   }
 
+  async updateDisplayName(userId: number, displayName: string): Promise<void> {
+    const user = this.users.find((u) => u.id === userId)
+    if (!user) throw new Error(`User ${userId} not found`)
+    user.displayName = displayName
+    // Keep HouseholdMember denormalised display name in sync
+    for (const m of this.members) {
+      if (m.userId === userId) m.user.displayName = displayName
+    }
+  }
+
   async getPasswordChangedAt(userId: number): Promise<Date | null> {
     return this.users.find((u) => u.id === userId)?.passwordChangedAt ?? null
   }

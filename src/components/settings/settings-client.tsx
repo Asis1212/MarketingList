@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { logout, createInvite, changePassword } from '@/app/actions/auth'
+import { logout, createInvite, changePassword, updateDisplayName } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ArrowRight, Copy, LogOut, RefreshCw, Users } from 'lucide-react'
@@ -22,6 +22,23 @@ export function SettingsClient({ displayName, members }: Props) {
   const [isPending, startTransition] = useTransition()
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [pwError, setPwError] = useState<string | null>(null)
+  const [nameValue, setNameValue] = useState(displayName)
+  const [nameError, setNameError] = useState<string | null>(null)
+  const nameChanged = nameValue.trim() !== displayName
+
+  function handleSubmitDisplayName(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setNameError(null)
+    const formData = new FormData(e.currentTarget)
+    startTransition(async () => {
+      const result = await updateDisplayName(formData)
+      if (result.success) {
+        toast.success('השם עודכן')
+      } else {
+        setNameError(result.error)
+      }
+    })
+  }
 
   function handleGenerateCode() {
     startTransition(async () => {
@@ -80,7 +97,34 @@ export function SettingsClient({ displayName, members }: Props) {
         <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
           פרופיל
         </h2>
-        <p className="font-medium">{displayName}</p>
+        <form onSubmit={handleSubmitDisplayName} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="displayName" className="text-sm font-medium">שם תצוגה</label>
+            <Input
+              id="displayName"
+              name="displayName"
+              type="text"
+              value={nameValue}
+              onChange={(e) => { setNameValue(e.target.value); setNameError(null) }}
+              className="rounded-xl"
+              maxLength={50}
+              required
+            />
+          </div>
+          {nameError && (
+            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {nameError}
+            </p>
+          )}
+          <Button
+            type="submit"
+            variant="outline"
+            className="w-full rounded-xl"
+            disabled={isPending || !nameChanged}
+          >
+            {isPending ? 'שומר…' : 'שמירת שם'}
+          </Button>
+        </form>
       </section>
 
       {/* Household members */}

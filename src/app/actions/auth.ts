@@ -36,6 +36,10 @@ const changePasswordSchema = z.object({
   path: ['confirmPassword'],
 })
 
+const updateDisplayNameSchema = z.object({
+  displayName: z.string().min(1, 'נא להזין שם תצוגה').max(50, 'שם תצוגה ארוך מדי'),
+})
+
 export async function register(
   formData: FormData
 ): Promise<{ error: string } | never> {
@@ -137,6 +141,33 @@ export async function changePassword(
   await setSessionCookie(token)
 
   return { success: true, data: undefined }
+}
+
+export async function updateDisplayName(
+  formData: FormData
+): Promise<ActionResult<{ displayName: string }>> {
+  const session = await verifySession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = updateDisplayNameSchema.safeParse({
+    displayName: formData.get('displayName'),
+  })
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+  }
+
+  const authRepo = await getAuthRepo()
+  await authRepo.updateDisplayName(session.userId, parsed.data.displayName)
+
+  // Re-issue session so the name claim reflects the update
+  const token = await signSession({
+    userId: session.userId,
+    householdId: session.householdId,
+    name: parsed.data.displayName,
+  })
+  await setSessionCookie(token)
+
+  return { success: true, data: { displayName: parsed.data.displayName } }
 }
 
 function generateCode(): string {

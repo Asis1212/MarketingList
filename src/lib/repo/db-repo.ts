@@ -682,6 +682,13 @@ export class DbAuthRepository implements AuthRepository {
       .where(eq(users.id, userId))
   }
 
+  async updateDisplayName(userId: number, displayName: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ displayName })
+      .where(eq(users.id, userId))
+  }
+
   async getPasswordChangedAt(userId: number): Promise<Date | null> {
     const [row] = await db
       .select({ passwordChangedAt: users.passwordChangedAt })
