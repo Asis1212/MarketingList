@@ -598,4 +598,21 @@ export class MockAuthRepository implements AuthRepository {
   async isSessionRevoked(userId: number): Promise<boolean> {
     return this.revokedSessions.has(userId)
   }
+
+  async transferHouseholdOwnership(householdId: number, fromUserId: number, toUserId: number): Promise<void> {
+    for (const m of this.members) {
+      if (m.householdId !== householdId) continue
+      if (m.userId === toUserId) m.role = 'owner'
+      if (m.userId === fromUserId) m.role = 'member'
+    }
+  }
+
+  async deleteUser(userId: number, deleteHouseholdId: number | null): Promise<void> {
+    if (deleteHouseholdId !== null) {
+      this.households = this.households.filter((h) => h.id !== deleteHouseholdId)
+    }
+    this.members = this.members.filter((m) => m.userId !== userId)
+    this.revokedSessions.delete(userId)
+    this.users = this.users.filter((u) => u.id !== userId)
+  }
 }

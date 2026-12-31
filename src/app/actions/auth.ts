@@ -312,3 +312,47 @@ export async function leaveHousehold(): Promise<ActionResult<void>> {
   await setSessionCookie(token)
   redirect('/onboarding')
 }
+
+const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'נא להזין סיסמה'),
+})
+
+export async function deleteAccount(formData: FormData): Promise<ActionResult<void>> {
+  const session = await verifySession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = deleteAccountSchema.safeParse({ password: formData.get('password') })
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? 'קלט לא תקין' }
+
+  const authRepo = await getAuthRepo()
+  const user = await authRepo.getUserById(session.userId)
+  if (!user) return { success: false, error: 'המשתמש לא נמצא' }
+
+  const match = await verifyPassword(parsed.data.password, user.passwordHash)
+  if (!match) return { success: false, error: 'הסיסמה שגויה' }
+
+  const householdId = session.householdId
+  let deleteHouseholdId: number | null = null
+
+  if (householdId) {
+    const members = await authRepo.getHouseholdMembers(householdId)
+    const callerMember = members.find((m) => m.userId === session.userId)
+    const otherMembers = members.filter((m) => m.userId !== session.userId)
+
+    if (callerMember?.role === 'owner') {
+      if (otherMembers.length === 0) {
+        // Sole owner — delete the household too
+        deleteHouseholdId = householdId
+      } else if (otherMembers.length === 1) {
+        // Auto-transfer ownership to the remaining member
+        await authRepo.transferHouseholdOwnership(householdId, session.userId, otherMembers[0].userId)
+      } else {
+        return { success: false, error: 'יש יותר מחבר אחד בבית. העבר בעלות ידנית לפני המחיקה.' }
+      }
+    }
+  }
+
+  await authRepo.deleteUser(session.userId, deleteHouseholdId)
+  await clearSessionCookie()
+  redirect('/register')
+}

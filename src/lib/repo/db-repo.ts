@@ -757,4 +757,22 @@ export class DbAuthRepository implements AuthRepository {
       .limit(1)
     return !!row
   }
+
+  async transferHouseholdOwnership(householdId: number, fromUserId: number, toUserId: number): Promise<void> {
+    await db
+      .update(householdMembers)
+      .set({ role: 'owner' })
+      .where(and(eq(householdMembers.householdId, householdId), eq(householdMembers.userId, toUserId)))
+    await db
+      .update(householdMembers)
+      .set({ role: 'member' })
+      .where(and(eq(householdMembers.householdId, householdId), eq(householdMembers.userId, fromUserId)))
+  }
+
+  async deleteUser(userId: number, deleteHouseholdId: number | null): Promise<void> {
+    if (deleteHouseholdId !== null) {
+      await db.delete(households).where(eq(households.id, deleteHouseholdId))
+    }
+    await db.delete(users).where(eq(users.id, userId))
+  }
 }

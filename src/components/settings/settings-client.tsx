@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { logout, createInvite, changePassword, updateDisplayName, removeMember, leaveHousehold } from '@/app/actions/auth'
+import { logout, createInvite, changePassword, updateDisplayName, removeMember, leaveHousehold, deleteAccount } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -13,9 +13,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { ArrowRight, Copy, LogOut, RefreshCw, Trash2, Users } from 'lucide-react'
+import { ArrowRight, Copy, LogOut, RefreshCw, Trash2, Users, ChevronDown } from 'lucide-react'
 import type { HouseholdMember } from '@/lib/types'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 
 interface Props {
   userId: number
@@ -35,6 +36,9 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
   const [members, setMembers] = useState(initialMembers)
   const [memberToRemove, setMemberToRemove] = useState<HouseholdMember | null>(null)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
+  const [dangerOpen, setDangerOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const nameChanged = nameValue.trim() !== displayName
 
   const viewerIsOwner = members.find((m) => m.userId === userId)?.role === 'owner'
@@ -103,6 +107,18 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
         toast.error(result.error)
       }
       setMemberToRemove(null)
+    })
+  }
+
+  function handleDeleteAccount(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setDeleteError(null)
+    const formData = new FormData(e.currentTarget)
+    startTransition(async () => {
+      const result = await deleteAccount(formData)
+      if (!result.success) {
+        setDeleteError(result.error)
+      }
     })
   }
 
@@ -317,6 +333,57 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
           עזוב את הבית
         </Button>
       )}
+
+      {/* Danger zone — delete account */}
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={() => { setDangerOpen((o) => !o); setDeleteError(null); setDeletePassword('') }}
+          className="flex w-full items-center justify-between rounded-2xl px-4 py-3 text-sm text-destructive/70 hover:bg-destructive/5 transition-colors"
+          aria-expanded={dangerOpen}
+        >
+          <span className="font-medium">מחיקת חשבון</span>
+          <ChevronDown className={cn('h-4 w-4 transition-transform', dangerOpen && 'rotate-180')} />
+        </button>
+
+        {dangerOpen && (
+          <div className="mt-1 rounded-2xl border border-destructive/20 bg-destructive/5 p-4">
+            <p className="mb-3 text-sm text-muted-foreground leading-relaxed">
+              פעולה זו אינה הפיכה. כל הנתונים שלך יימחקו לצמיתות.
+            </p>
+            <form onSubmit={handleDeleteAccount} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="deletePassword" className="text-sm font-medium">
+                  סיסמה לאישור
+                </label>
+                <Input
+                  id="deletePassword"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => { setDeletePassword(e.target.value); setDeleteError(null) }}
+                  className="rounded-xl"
+                  required
+                />
+              </div>
+              {deleteError && (
+                <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {deleteError}
+                </p>
+              )}
+              <Button
+                type="submit"
+                variant="destructive"
+                className="w-full rounded-xl"
+                disabled={isPending || !deletePassword}
+              >
+                {isPending ? 'מוחק…' : 'מחק חשבון לצמיתות'}
+              </Button>
+            </form>
+          </div>
+        )}
+      </div>
 
       {/* Remove member confirmation dialog */}
       <Dialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null) }}>

@@ -97,4 +97,6 @@ export interface AuthRepository {
   revokeUserSession(userId: number): Promise<void>
   clearSessionRevocation(userId: number): Promise<void>
   isSessionRevoked(userId: number): Promise<boolean>
+  transferHouseholdOwnership(householdId: number, fromUserId: number, toUserId: number): Promise<void>
+  deleteUser(userId: number, deleteHouseholdId: number | null): Promise<void>
 }
