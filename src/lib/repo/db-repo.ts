@@ -189,6 +189,13 @@ export class DbRepository implements ShoppingRepository {
     return toProduct(updated[0])
   }
 
+  async clearCart(householdId: number): Promise<void> {
+    await db
+      .update(products)
+      .set({ status: 'pending', updatedAt: new Date() })
+      .where(and(eq(products.householdId, householdId), eq(products.status, 'in_cart')))
+  }
+
   async completePurchase(
     params: CompletePurchaseInput & { householdId: number; completedBy: string; completedById: number }
   ): Promise<Purchase> {

@@ -33,6 +33,7 @@ export interface ShoppingRepository {
   deleteProduct(householdId: number, id: number): Promise<void>
   setInCart(householdId: number, id: number, value: boolean): Promise<Product>
   setUnavailable(householdId: number, id: number, value: boolean): Promise<Product>
+  clearCart(householdId: number): Promise<void>
 
   // Purchases
   completePurchase(

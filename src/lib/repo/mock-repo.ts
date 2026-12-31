@@ -274,6 +274,17 @@ export class MockRepository implements ShoppingRepository {
     return { ...product }
   }
 
+  async clearCart(householdId: number): Promise<void> {
+    for (const p of this.products) {
+      if (p.status === 'in_cart') {
+        p.status = 'pending'
+        p.updatedAt = new Date()
+      }
+    }
+    void householdId
+    this.mutationCounter++
+  }
+
   async completePurchase(
     params: CompletePurchaseInput & { householdId: number; completedBy: string; completedById: number }
   ): Promise<Purchase> {

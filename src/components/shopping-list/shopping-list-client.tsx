@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useOptimistic, useEffect, useRef } from 'react'
+import { useState, useOptimistic, useEffect, useRef, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ShoppingCart, ChevronDown, ChevronUp } from 'lucide-react'
 import { Progress } from '@/components/ui/progress'
@@ -9,6 +9,8 @@ import { ProductRow } from './product-row'
 import { AddProductForm } from './add-product-form'
 import { CompletePurchaseDialog } from './complete-purchase-dialog'
 import type { Product, Category, ProductSuggestion } from '@/lib/types'
+import { clearCart } from '@/app/actions/products'
+import { toast } from 'sonner'
 
 interface ShoppingListClientProps {
   initialProducts: Product[]
@@ -19,9 +21,11 @@ interface ShoppingListClientProps {
 type OptimisticAction =
   | { type: 'update'; id: number; patch: Partial<Product> }
   | { type: 'delete'; id: number }
+  | { type: 'clear-cart' }
 
 function applyOptimistic(products: Product[], action: OptimisticAction): Product[] {
   if (action.type === 'delete') return products.filter((p) => p.id !== action.id)
+  if (action.type === 'clear-cart') return products.map((p) => p.status === 'in_cart' ? { ...p, status: 'pending' as const } : p)
   return products.map((p) => (p.id === action.id ? { ...p, ...action.patch } : p))
 }
 
@@ -34,6 +38,7 @@ export function ShoppingListClient({
   const [products, dispatchOptimistic] = useOptimistic(initialProducts, applyOptimistic)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [collapsedCats, setCollapsedCats] = useState<Set<number | null>>(new Set())
+  const [isClearPending, startClearTransition] = useTransition()
   const versionRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -86,6 +91,14 @@ export function ShoppingListClient({
     dispatchOptimistic({ type: 'delete', id })
   }
 
+  function handleClearCart() {
+    startClearTransition(async () => {
+      dispatchOptimistic({ type: 'clear-cart' })
+      const result = await clearCart()
+      if (!result.success) toast.error(result.error)
+    })
+  }
+
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder)
   const catMap = new Map(categories.map((c) => [c.id, c]))
 
@@ -132,6 +145,16 @@ export function ShoppingListClient({
           <span className="shrink-0 text-[13px] font-semibold tabular-nums text-muted-foreground">
             {inCartCount}/{totalItems}
           </span>
+          {inCartCount > 0 && (
+            <button
+              type="button"
+              onClick={handleClearCart}
+              disabled={isClearPending}
+              className="shrink-0 text-[12px] font-medium text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+            >
+              נקה עגלה
+            </button>
+          )}
         </div>
       )}
 

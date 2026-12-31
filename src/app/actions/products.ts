@@ -122,6 +122,20 @@ export async function setUnavailable(id: number, value: boolean): Promise<Action
   }
 }
 
+export async function clearCart(): Promise<ActionResult<void>> {
+  const session = await requireSession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  try {
+    const repo = await getRepo()
+    await repo.clearCart(session.householdId)
+    revalidatePath('/')
+    return { success: true, data: undefined }
+  } catch {
+    return { success: false, error: 'שגיאה בניקוי העגלה' }
+  }
+}
+
 export async function fetchProductSuggestions(
   query: string
 ): Promise<ProductSuggestion[]> {
