@@ -17,6 +17,7 @@ import { ArrowRight, Copy, LogOut, RefreshCw, Trash2, Users, ChevronDown } from 
 import type { HouseholdMember } from '@/lib/types'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { ThemeToggle } from '@/components/settings/theme-toggle'
 
 interface Props {
   userId: number
@@ -170,6 +171,14 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
             {isPending ? 'שומר…' : 'שמירת שם'}
           </Button>
         </form>
+      </section>
+
+      {/* Appearance */}
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          מראה
+        </h2>
+        <ThemeToggle />
       </section>
 
       {/* Household members */}
