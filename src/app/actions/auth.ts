@@ -293,3 +293,22 @@ export async function removeMember(formData: FormData): Promise<ActionResult<voi
 
   return { success: true, data: undefined }
 }
+
+export async function leaveHousehold(): Promise<ActionResult<void>> {
+  const session = await verifySession()
+  if (!session || !session.householdId) return { success: false, error: 'לא מחובר' }
+
+  const authRepo = await getAuthRepo()
+  const members = await authRepo.getHouseholdMembers(session.householdId)
+
+  const callerMember = members.find((m) => m.userId === session.userId)
+  if (!callerMember) return { success: false, error: 'המשתמש לא נמצא בבית זה' }
+  if (callerMember.role === 'owner') return { success: false, error: 'המנהל לא יכול לעזוב את הבית' }
+
+  await authRepo.removeHouseholdMember(session.householdId, session.userId)
+
+  // Re-issue session without householdId — middleware will redirect to /onboarding
+  const token = await signSession({ userId: session.userId, householdId: null, name: session.name })
+  await setSessionCookie(token)
+  redirect('/onboarding')
+}

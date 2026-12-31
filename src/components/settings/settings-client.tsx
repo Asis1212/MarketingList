@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { logout, createInvite, changePassword, updateDisplayName, removeMember } from '@/app/actions/auth'
+import { logout, createInvite, changePassword, updateDisplayName, removeMember, leaveHousehold } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -34,6 +34,7 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
   const [nameError, setNameError] = useState<string | null>(null)
   const [members, setMembers] = useState(initialMembers)
   const [memberToRemove, setMemberToRemove] = useState<HouseholdMember | null>(null)
+  const [showLeaveDialog, setShowLeaveDialog] = useState(false)
   const nameChanged = nameValue.trim() !== displayName
 
   const viewerIsOwner = members.find((m) => m.userId === userId)?.role === 'owner'
@@ -306,6 +307,17 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
         התנתקות
       </Button>
 
+      {!viewerIsOwner && (
+        <Button
+          variant="ghost"
+          className="w-full rounded-2xl h-12 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          onClick={() => setShowLeaveDialog(true)}
+          disabled={isPending}
+        >
+          עזוב את הבית
+        </Button>
+      )}
+
       {/* Remove member confirmation dialog */}
       <Dialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null) }}>
         <DialogContent className="rounded-2xl">
@@ -330,6 +342,39 @@ export function SettingsClient({ userId, displayName, members: initialMembers }:
               variant="outline"
               className="rounded-xl"
               onClick={() => setMemberToRemove(null)}
+              disabled={isPending}
+            >
+              ביטול
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Leave household confirmation dialog */}
+      <Dialog open={showLeaveDialog} onOpenChange={(open) => { if (!open) setShowLeaveDialog(false) }}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>עזיבת הבית</DialogTitle>
+            <DialogDescription>
+              אתה עומד לעזוב את הבית. תוכל להצטרף לבית אחר או ליצור בית חדש לאחר מכן.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row-reverse gap-2 sm:justify-start">
+            <Button
+              variant="destructive"
+              className="rounded-xl"
+              onClick={() => startTransition(async () => {
+                const result = await leaveHousehold()
+                if (!result.success) toast.error(result.error)
+              })}
+              disabled={isPending}
+            >
+              {isPending ? 'עוזב…' : 'עזוב'}
+            </Button>
+            <Button
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => setShowLeaveDialog(false)}
               disabled={isPending}
             >
               ביטול
