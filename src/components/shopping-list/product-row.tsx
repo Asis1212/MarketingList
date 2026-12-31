@@ -1,6 +1,6 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useTransition, useState, useRef } from 'react'
 import { Trash2, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -22,6 +22,9 @@ export function ProductRow({
   onOptimisticDelete,
 }: ProductRowProps) {
   const [pending, startTransition] = useTransition()
+  const [editing, setEditing] = useState(false)
+  const [editValue, setEditValue] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const inCart = product.status === 'in_cart'
   const unavailable = product.status === 'unavailable'
@@ -75,6 +78,35 @@ export function ProductRow({
     })
   }
 
+  function handleNameEditStart() {
+    if (pending || inCart) return
+    setEditValue(product.name)
+    setEditing(true)
+  }
+
+  function handleNameSave() {
+    const trimmed = editValue.trim()
+    setEditing(false)
+    if (!trimmed || trimmed === product.name) return
+    const prevName = product.name
+    startTransition(async () => {
+      onOptimisticUpdate(product.id, { name: trimmed })
+      const result = await updateProduct(product.id, { name: trimmed })
+      if (!result.success) {
+        onOptimisticUpdate(product.id, { name: prevName })
+        toast.error(result.error)
+      }
+    })
+  }
+
+  function handleNameKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.currentTarget.blur()
+    } else if (e.key === 'Escape') {
+      setEditing(false)
+    }
+  }
+
   return (
     <div
       className={cn(
@@ -98,15 +130,32 @@ export function ProductRow({
       {/* Name + badges */}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={cn(
-              'text-[15px] font-medium leading-tight',
-              inCart && 'line-through text-muted-foreground'
-            )}
-          >
-            {category?.icon && <span className="me-1 text-[14px]">{category.icon}</span>}
-            {product.name}
-          </span>
+          {editing ? (
+            <input
+              ref={inputRef}
+              autoFocus
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onBlur={handleNameSave}
+              onKeyDown={handleNameKeyDown}
+              onFocus={(e) => e.currentTarget.select()}
+              dir="rtl"
+              className="min-w-0 flex-1 border-b border-primary bg-transparent text-[15px] font-medium leading-tight outline-none placeholder:text-muted-foreground"
+              maxLength={200}
+            />
+          ) : (
+            <span
+              onClick={handleNameEditStart}
+              className={cn(
+                'cursor-text text-[15px] font-medium leading-tight',
+                inCart && 'line-through text-muted-foreground',
+                !inCart && !pending && 'hover:border-b hover:border-muted-foreground'
+              )}
+            >
+              {category?.icon && <span className="me-1 text-[14px]">{category.icon}</span>}
+              {product.name}
+            </span>
+          )}
           {product.carriedOver && (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-400">
               מהקנייה הקודמת

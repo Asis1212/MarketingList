@@ -13,7 +13,6 @@
 ## ✨ Features
 | ID | Priority | Status | Description | Notes |
 |----|----------|--------|-------------|-------|
-| F-006 | 🟡 P2 | New | Edit item name inline on the shopping list | `updateProduct` action already supports `name`; just needs a UI on `ProductRow` |
 | F-007 | 🟡 P2 | New | Display name edit in Settings | Add editable field + `updateDisplayName` server action; re-issue session on save |
 | F-008 | 🟡 P2 | New | Remove a household member (owner only) | New server action + confirmation dialog in Settings |
 | F-009 | 🟡 P2 | New | Leave household (non-owner) | Remove `householdMembers` row, invalidate `householdId` in session, redirect to `/onboarding` |
@@ -59,6 +58,7 @@
 | B-005 | Done | `purchases.completedBy` stores display name string — renames break attribution | 2026-12-30 |
 | B-006 | Done | `products.addedBy` stores display name string — same issue as B-005 | 2026-12-30 |
 | B-001 | Done | "Finish buying" button hidden behind bottom navbar on mobile | 2026-12-30 |
+| F-006 | Done | Edit item name inline on the shopping list | 2026-12-31 |
 | F-001 | Done | Change / reset password (Part A — change password while logged in) | 2026-12-30 |
 | F-002 | Done | Scan receipt to auto-fill item prices (PDF.js, client-side text extraction) | 2026-12-30 |
 | F-005 | Done | Edit and delete history purchases | 2026-12-30 |
