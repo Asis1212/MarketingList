@@ -15,9 +15,7 @@
 |----|----------|--------|-------------|-------|
 | F-011 | 🟡 P2 | New | Support more supermarket receipt PDF formats | `scan-receipt.ts` is hard-coded to Rami Levi column layout; add Shufersal / Victory profiles |
 | F-012 | 🟢 P3 | New | Rename the household | `households.name` exists but is never set via UI; add field in Settings |
-| F-013 | 🟢 P3 | New | Delete account (self-service) | Danger-zone in Settings with password re-confirmation |
-| F-014 | 🟢 P3 | New | Recurring / template lists | Save a named item template and reload it into the active list in one tap |
-| F-015 | 🟢 P3 | New | History search and filter | Filter past purchases by store, date range, or product name |
+| F-013 | 🟢 P3 | New | Recurring / template lists | Save a named item template and reload it into the active list in one tap |
 | F-016 | 🟢 P3 | New | Export history to CSV | Download all purchases with date, store, item, qty, unit price, total |
 | F-017 | 🟢 P3 | New | Budget tracker per trip | Enter a trip budget before shopping; show running total vs budget as coloured progress |
 | F-018 | 🟢 P3 | New | Scan receipt from camera photo (OCR) | Current PDF scan only works for Rami Levi PDFs; add image OCR for broader store support |
@@ -54,6 +52,8 @@
 | B-006 | Done | `products.addedBy` stores display name string — same issue as B-005 | 2026-12-30 |
 | B-001 | Done | "Finish buying" button hidden behind bottom navbar on mobile | 2026-12-30 |
 | E-011 | Done | Swipe-to-delete on mobile | 2026-12-31 |
+| F-013 | Done | Delete account (self-service) | 2026-12-31 |
+| F-015 | Done | History search and filter | 2026-12-31 |
 | F-007 | Done | Display name edit in Settings | 2026-12-31 |
 | F-008 | Done | Remove a household member (owner only) | 2026-12-31 |
 | F-009 | Done | Leave household (non-owner) | 2026-12-31 |
