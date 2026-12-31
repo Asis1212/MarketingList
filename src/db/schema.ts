@@ -133,3 +133,12 @@ export const purchaseItems = shoppingSchema.table(
   },
   (t) => [index('purchase_items_product_name_idx').on(t.productName)]
 )
+
+// One row per revoked user; checked in verifySession to immediately invalidate sessions
+// after a forced removal from a household. Cleared on the user's next successful login.
+export const sessionRevocations = shoppingSchema.table('session_revocations', {
+  userId: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }).notNull().defaultNow(),
+})

@@ -107,6 +107,19 @@ async function run() {
     console.log('Migration 0005 already applied, skipping.')
   }
 
+  if (!appliedHashes.has('0006_happy_madrox')) {
+    console.log('Applying migration 0006...')
+    const sql0006 = readFileSync(path.join(process.cwd(), 'drizzle/0006_happy_madrox.sql'), 'utf8')
+    for (const stmt of sql0006.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean)) {
+      await sql.query(stmt)
+    }
+    const entry = journal.entries.find((e: { tag: string }) => e.tag === '0006_happy_madrox')
+    await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${entry.tag}, ${entry.when})`
+    console.log('Migration 0006 applied.')
+  } else {
+    console.log('Migration 0006 already applied, skipping.')
+  }
+
   console.log('All migrations complete.')
 }
 

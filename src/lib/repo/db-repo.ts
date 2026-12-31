@@ -11,6 +11,7 @@ import {
   householdMembers,
   householdInvites,
   rateLimitAttempts,
+  sessionRevocations,
 } from '@/db/schema'
 import type { ShoppingRepository, AuthRepository } from './types'
 import type {
@@ -724,5 +725,36 @@ export class DbAuthRepository implements AuthRepository {
         )
       )
     await db.insert(rateLimitAttempts).values({ key })
+  }
+
+  async removeHouseholdMember(householdId: number, userId: number): Promise<void> {
+    await db
+      .delete(householdMembers)
+      .where(
+        and(
+          eq(householdMembers.householdId, householdId),
+          eq(householdMembers.userId, userId)
+        )
+      )
+  }
+
+  async revokeUserSession(userId: number): Promise<void> {
+    await db
+      .insert(sessionRevocations)
+      .values({ userId })
+      .onConflictDoUpdate({ target: sessionRevocations.userId, set: { revokedAt: new Date() } })
+  }
+
+  async clearSessionRevocation(userId: number): Promise<void> {
+    await db.delete(sessionRevocations).where(eq(sessionRevocations.userId, userId))
+  }
+
+  async isSessionRevoked(userId: number): Promise<boolean> {
+    const [row] = await db
+      .select({ userId: sessionRevocations.userId })
+      .from(sessionRevocations)
+      .where(eq(sessionRevocations.userId, userId))
+      .limit(1)
+    return !!row
   }
 }

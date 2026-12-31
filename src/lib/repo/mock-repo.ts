@@ -475,6 +475,7 @@ export class MockAuthRepository implements AuthRepository {
   private members: HouseholdMember[] = []
   private invites: { id: number; householdId: number; createdBy: number; code: string; expiresAt: Date; usedBy: number | null }[] = []
   private attempts: { key: string; attemptedAt: Date }[] = []
+  private revokedSessions: Set<number> = new Set()
   private nextUserId = 1
   private nextHouseholdId = 1
   private nextMemberId = 1
@@ -578,5 +579,23 @@ export class MockAuthRepository implements AuthRepository {
     const cutoff = new Date(Date.now() - windowMs)
     this.attempts = this.attempts.filter((a) => !(a.key === key && a.attemptedAt < cutoff))
     this.attempts.push({ key, attemptedAt: new Date() })
+  }
+
+  async removeHouseholdMember(householdId: number, userId: number): Promise<void> {
+    this.members = this.members.filter(
+      (m) => !(m.householdId === householdId && m.userId === userId)
+    )
+  }
+
+  async revokeUserSession(userId: number): Promise<void> {
+    this.revokedSessions.add(userId)
+  }
+
+  async clearSessionRevocation(userId: number): Promise<void> {
+    this.revokedSessions.delete(userId)
+  }
+
+  async isSessionRevoked(userId: number): Promise<boolean> {
+    return this.revokedSessions.has(userId)
   }
 }

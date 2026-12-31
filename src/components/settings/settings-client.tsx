@@ -2,10 +2,18 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { logout, createInvite, changePassword, updateDisplayName } from '@/app/actions/auth'
+import { logout, createInvite, changePassword, updateDisplayName, removeMember } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ArrowRight, Copy, LogOut, RefreshCw, Users } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { ArrowRight, Copy, LogOut, RefreshCw, Trash2, Users } from 'lucide-react'
 import type { HouseholdMember } from '@/lib/types'
 import { toast } from 'sonner'
 
@@ -16,7 +24,7 @@ interface Props {
   members: HouseholdMember[]
 }
 
-export function SettingsClient({ displayName, members }: Props) {
+export function SettingsClient({ userId, displayName, members: initialMembers }: Props) {
   const router = useRouter()
   const [inviteCode, setInviteCode] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -24,7 +32,11 @@ export function SettingsClient({ displayName, members }: Props) {
   const [pwError, setPwError] = useState<string | null>(null)
   const [nameValue, setNameValue] = useState(displayName)
   const [nameError, setNameError] = useState<string | null>(null)
+  const [members, setMembers] = useState(initialMembers)
+  const [memberToRemove, setMemberToRemove] = useState<HouseholdMember | null>(null)
   const nameChanged = nameValue.trim() !== displayName
+
+  const viewerIsOwner = members.find((m) => m.userId === userId)?.role === 'owner'
 
   function handleSubmitDisplayName(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -74,6 +86,22 @@ export function SettingsClient({ displayName, members }: Props) {
       } else {
         setPwError(result.error)
       }
+    })
+  }
+
+  function handleConfirmRemove() {
+    if (!memberToRemove) return
+    const formData = new FormData()
+    formData.set('userId', String(memberToRemove.userId))
+    startTransition(async () => {
+      const result = await removeMember(formData)
+      if (result.success) {
+        setMembers((prev) => prev.filter((m) => m.userId !== memberToRemove.userId))
+        toast.success(`${memberToRemove.user.displayName} הוסר מהבית`)
+      } else {
+        toast.error(result.error)
+      }
+      setMemberToRemove(null)
     })
   }
 
@@ -135,16 +163,29 @@ export function SettingsClient({ displayName, members }: Props) {
         </h2>
         <ul className="flex flex-col gap-2">
           {members.map((m) => (
-            <li key={m.id} className="flex items-center justify-between">
-              <div>
-                <p className="font-medium">{m.user.displayName}</p>
-                <p className="text-sm text-muted-foreground dir-ltr text-start">{m.user.email}</p>
+            <li key={m.id} className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-medium truncate">{m.user.displayName}</p>
+                <p className="text-sm text-muted-foreground dir-ltr text-start truncate">{m.user.email}</p>
               </div>
-              {m.role === 'owner' && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                  מנהל
-                </span>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {m.role === 'owner' && (
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                    מנהל
+                  </span>
+                )}
+                {viewerIsOwner && m.userId !== userId && m.role !== 'owner' && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    onClick={() => setMemberToRemove(m)}
+                    aria-label={`הסר את ${m.user.displayName}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -264,6 +305,38 @@ export function SettingsClient({ displayName, members }: Props) {
         <LogOut className="h-4 w-4 me-2" />
         התנתקות
       </Button>
+
+      {/* Remove member confirmation dialog */}
+      <Dialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null) }}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>הסרת חבר מהבית</DialogTitle>
+            <DialogDescription>
+              {memberToRemove
+                ? `האם להסיר את ${memberToRemove.user.displayName} מהבית? הם יאבדו גישה לרשימה באופן מיידי.`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row-reverse gap-2 sm:justify-start">
+            <Button
+              variant="destructive"
+              className="rounded-xl"
+              onClick={handleConfirmRemove}
+              disabled={isPending}
+            >
+              {isPending ? 'מסיר…' : 'הסר'}
+            </Button>
+            <Button
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => setMemberToRemove(null)}
+              disabled={isPending}
+            >
+              ביטול
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

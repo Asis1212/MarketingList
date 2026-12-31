@@ -56,6 +56,9 @@ export async function verifySession(): Promise<SessionPayload | null> {
       if (passwordChangedAt && passwordChangedAt.getTime() / 1000 > iat) {
         return null
       }
+      // Reject sessions for users who were forcibly removed from their household
+      const revoked = await authRepo.isSessionRevoked(payload.userId)
+      if (revoked) return null
     }
 
     return {

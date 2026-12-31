@@ -93,4 +93,8 @@ export interface AuthRepository {
   getPasswordChangedAt(userId: number): Promise<Date | null>
   countRecentAttempts(key: string, windowMs: number): Promise<number>
   recordAttempt(key: string, windowMs: number): Promise<void>
+  removeHouseholdMember(householdId: number, userId: number): Promise<void>
+  revokeUserSession(userId: number): Promise<void>
+  clearSessionRevocation(userId: number): Promise<void>
+  isSessionRevoked(userId: number): Promise<boolean>
 }

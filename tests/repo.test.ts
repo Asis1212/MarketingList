@@ -547,3 +547,62 @@ describe('AuthRepository — rate limiting', () => {
     expect(otherCount).toBe(0)
   })
 })
+
+describe('AuthRepository — removeHouseholdMember + session revocation', () => {
+  let auth: AuthRepository
+
+  beforeEach(() => {
+    auth = makeAuthRepo()
+  })
+
+  async function setup() {
+    const owner = await auth.createUser({ email: 'owner@test.com', passwordHash: 'h', displayName: 'Owner' })
+    const member = await auth.createUser({ email: 'member@test.com', passwordHash: 'h', displayName: 'Member' })
+    const household = await auth.createHousehold()
+    await auth.addHouseholdMember({ householdId: household.id, userId: owner.id, role: 'owner' })
+    await auth.addHouseholdMember({ householdId: household.id, userId: member.id, role: 'member' })
+    return { owner, member, household }
+  }
+
+  it('removes the member row from the household', async () => {
+    const { member, household } = await setup()
+    await auth.removeHouseholdMember(household.id, member.id)
+    const remaining = await auth.getHouseholdMembers(household.id)
+    expect(remaining.some((m) => m.userId === member.id)).toBe(false)
+  })
+
+  it('does not remove other members', async () => {
+    const { owner, member, household } = await setup()
+    await auth.removeHouseholdMember(household.id, member.id)
+    const remaining = await auth.getHouseholdMembers(household.id)
+    expect(remaining.some((m) => m.userId === owner.id)).toBe(true)
+  })
+
+  it('revokeUserSession marks the user as revoked', async () => {
+    const { member } = await setup()
+    expect(await auth.isSessionRevoked(member.id)).toBe(false)
+    await auth.revokeUserSession(member.id)
+    expect(await auth.isSessionRevoked(member.id)).toBe(true)
+  })
+
+  it('clearSessionRevocation lifts the revocation', async () => {
+    const { member } = await setup()
+    await auth.revokeUserSession(member.id)
+    await auth.clearSessionRevocation(member.id)
+    expect(await auth.isSessionRevoked(member.id)).toBe(false)
+  })
+
+  it('revoking is idempotent — revoking twice does not error', async () => {
+    const { member } = await setup()
+    await auth.revokeUserSession(member.id)
+    await expect(auth.revokeUserSession(member.id)).resolves.toBeUndefined()
+    expect(await auth.isSessionRevoked(member.id)).toBe(true)
+  })
+
+  it('getUserHouseholdId returns null after removal', async () => {
+    const { member, household } = await setup()
+    await auth.removeHouseholdMember(household.id, member.id)
+    const hid = await auth.getUserHouseholdId(member.id)
+    expect(hid).toBeNull()
+  })
+})

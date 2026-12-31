@@ -100,6 +100,9 @@ export async function login(
     return { error: 'הסיסמה שגויה' }
   }
 
+  // Clear any forced-removal revocation so the user can log back in normally
+  await authRepo.clearSessionRevocation(user.id)
+
   const householdId = await authRepo.getUserHouseholdId(user.id)
   const token = await signSession({ userId: user.id, householdId, name: user.displayName })
   await setSessionCookie(token)
@@ -252,4 +255,41 @@ export async function joinHousehold(
   })
   await setSessionCookie(token)
   redirect('/')
+}
+
+const removeMemberSchema = z.object({
+  userId: z.coerce.number().int().positive(),
+})
+
+export async function removeMember(formData: FormData): Promise<ActionResult<void>> {
+  const session = await verifySession()
+  if (!session || !session.householdId) return { success: false, error: 'לא מחובר' }
+
+  const parsed = removeMemberSchema.safeParse({ userId: formData.get('userId') })
+  if (!parsed.success) return { success: false, error: 'קלט לא תקין' }
+
+  const targetUserId = parsed.data.userId
+
+  // Caller cannot remove themselves
+  if (targetUserId === session.userId) return { success: false, error: 'לא ניתן להסיר את עצמך' }
+
+  const authRepo = await getAuthRepo()
+  const members = await authRepo.getHouseholdMembers(session.householdId)
+
+  const callerMember = members.find((m) => m.userId === session.userId)
+  if (!callerMember || callerMember.role !== 'owner') {
+    return { success: false, error: 'רק מנהל הבית יכול להסיר חברים' }
+  }
+
+  const targetMember = members.find((m) => m.userId === targetUserId)
+  if (!targetMember) return { success: false, error: 'החבר לא נמצא בבית זה' }
+  if (targetMember.role === 'owner') return { success: false, error: 'לא ניתן להסיר מנהל' }
+
+  await authRepo.removeHouseholdMember(session.householdId, targetUserId)
+  await authRepo.revokeUserSession(targetUserId)
+
+  const { revalidatePath } = await import('next/cache')
+  revalidatePath('/settings')
+
+  return { success: true, data: undefined }
 }
