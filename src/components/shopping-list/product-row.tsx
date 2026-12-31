@@ -9,7 +9,6 @@ import type { Product, Category } from '@/lib/types'
 import { setInCart, setUnavailable, deleteProduct, updateProduct } from '@/app/actions/products'
 
 const SWIPE_CONFIRM_PX = 96  // distance to trigger delete
-const SWIPE_PEEK_PX = 56     // how far the red layer is revealed at confirm
 
 interface ProductRowProps {
   product: Product
@@ -122,8 +121,7 @@ export function ProductRow({
     swipeAxisLocked.current = null
 
     if (swipeX >= SWIPE_CONFIRM_PX) {
-      // Snap to peek position, then delete
-      setSwipeX(SWIPE_PEEK_PX)
+      setSwipeX(0)
       setSwiping(false)
       handleDelete()
     } else {
@@ -165,13 +163,12 @@ export function ProductRow({
 
   return (
     <div className="relative overflow-hidden">
-      {/* Delete layer revealed by swipe */}
+      {/* Delete layer revealed by swipe — full-width, icon near the left physical edge */}
       <div
         aria-hidden="true"
-        className="absolute inset-y-0 start-0 flex items-center justify-start bg-destructive ps-4"
-        style={{ width: `${SWIPE_PEEK_PX}px` }}
+        className="absolute inset-0 flex items-center justify-end bg-destructive pe-5"
       >
-        <Trash2 className="h-5 w-5 text-destructive-foreground" />
+        <Trash2 className="h-5 w-5 text-white" />
       </div>
 
       {/* Row content */}
