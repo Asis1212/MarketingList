@@ -4,6 +4,7 @@ import { BottomNav } from '@/components/bottom-nav'
 import { getPurchaseHistory, getSpendingSummary } from '@/lib/data/purchases'
 import { SpendingChart } from '@/components/history/spending-chart'
 import { HistoryList } from '@/components/history/history-list'
+import { ChartErrorBoundary } from '@/components/history/chart-error-boundary'
 import { verifySession } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
@@ -25,14 +26,16 @@ export default async function HistoryPage() {
 
           {/* Spending chart */}
           {spending.length > 0 && (
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-              <div className="px-4 pb-1 pt-3.5">
-                <p className="text-[13px] font-semibold text-muted-foreground">הוצאות חודשיות</p>
+            <ChartErrorBoundary>
+              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+                <div className="px-4 pb-1 pt-3.5">
+                  <p className="text-[13px] font-semibold text-muted-foreground">הוצאות חודשיות</p>
+                </div>
+                <div className="px-4 pb-4">
+                  <SpendingChart data={spending.slice(-6)} initialMonths={6} />
+                </div>
               </div>
-              <div className="px-4 pb-4">
-                <SpendingChart data={spending.slice(-6)} initialMonths={6} />
-              </div>
-            </div>
+            </ChartErrorBoundary>
           )}
 
           {/* Purchase list */}
