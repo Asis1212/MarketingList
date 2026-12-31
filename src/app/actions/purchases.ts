@@ -9,8 +9,9 @@ import {
   copyPurchaseToListSchema,
   updatePurchaseSchema,
   deletePurchaseSchema,
+  getSpendingSummarySchema,
 } from '@/lib/validations'
-import type { ActionResult, Purchase, PurchaseWithItems } from '@/lib/types'
+import type { ActionResult, Purchase, PurchaseWithItems, MonthlySpending } from '@/lib/types'
 
 export async function loadMorePurchases(
   page: number
@@ -125,5 +126,21 @@ export async function deletePurchase(id: number): Promise<ActionResult<void>> {
     if (e instanceof Error && e.message === 'NEXT_REDIRECT') throw e
     const message = e instanceof Error ? e.message : 'שגיאה במחיקת הקנייה'
     return { success: false, error: message }
+  }
+}
+
+export async function fetchSpendingSummary(months: number): Promise<ActionResult<MonthlySpending[]>> {
+  const session = await requireSession()
+  if (!session) return { success: false, error: 'לא מחובר' }
+
+  const parsed = getSpendingSummarySchema.safeParse({ months })
+  if (!parsed.success) return { success: false, error: 'טווח לא תקין' }
+
+  try {
+    const repo = await getRepo()
+    const data = await repo.getSpendingSummary({ householdId: session.householdId, months: parsed.data.months })
+    return { success: true, data }
+  } catch {
+    return { success: false, error: 'שגיאה בטעינת ההוצאות' }
   }
 }

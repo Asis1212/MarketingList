@@ -14,7 +14,7 @@ export default async function HistoryPage() {
 
   const [{ purchases, totalPages }, spending] = await Promise.all([
     getPurchaseHistory(1),
-    getSpendingSummary(6).catch(() => [] as Awaited<ReturnType<typeof getSpendingSummary>>),
+    getSpendingSummary(12).catch(() => [] as Awaited<ReturnType<typeof getSpendingSummary>>),
   ])
 
   return (
@@ -30,7 +30,7 @@ export default async function HistoryPage() {
                 <p className="text-[13px] font-semibold text-muted-foreground">הוצאות חודשיות</p>
               </div>
               <div className="px-4 pb-4">
-                <SpendingChart data={spending} />
+                <SpendingChart data={spending.slice(-6)} initialMonths={6} />
               </div>
             </div>
           )}

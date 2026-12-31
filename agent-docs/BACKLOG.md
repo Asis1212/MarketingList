@@ -27,7 +27,6 @@
 | E-004 | 🟡 P2 | New | Bulk-clear cart (mark all as pending) | "Clear cart" action on the progress bar or header to uncheck all items at once |
 | E-005 | 🟡 P2 | New | Smart sort: carried-over items to the bottom of each category | Items with `carriedOver: true` are mixed with new items; group them separately so shopper focuses on new items first |
 | E-006 | 🟢 P3 | New | Autocomplete: show category icon next to each suggestion | `ProductSuggestion` already carries `categoryName`; display icon in the dropdown |
-| E-007 | 🟢 P3 | New | Spending chart improvements | Add tap tooltip, monthly/weekly toggle, average line, and range selector (3 / 6 / 12 months) |
 | E-008 | 🟢 P3 | New | Error boundary around the spending chart | If `getSpendingSummary` throws, the whole History page errors; wrap chart in its own boundary |
 | E-009 | 🟢 P3 | New | Dark mode toggle in Settings | Explicit Light / Dark / System toggle so users can override OS preference |
 | E-010 | 🟢 P3 | New | Category management in Settings | Add / rename / reorder categories per household instead of fixed seed data |
@@ -51,7 +50,7 @@
 | B-005 | Done | `purchases.completedBy` stores display name string — renames break attribution | 2026-12-30 |
 | B-006 | Done | `products.addedBy` stores display name string — same issue as B-005 | 2026-12-30 |
 | B-001 | Done | "Finish buying" button hidden behind bottom navbar on mobile | 2026-12-30 |
-| E-011 | Done | Swipe-to-delete on mobile | 2026-12-31 |
+| E-007 | Done | Spending chart improvements — tap tooltip, average line, range selector (3/6/12 mo) | 2026-12-31 |
 | F-013 | Done | Delete account (self-service) | 2026-12-31 |
 | F-015 | Done | History search and filter | 2026-12-31 |
 | F-007 | Done | Display name edit in Settings | 2026-12-31 |
