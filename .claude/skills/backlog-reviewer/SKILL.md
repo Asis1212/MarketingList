@@ -1,12 +1,12 @@
 ---
 name: backlog-reviewer
-description: Review backlog.md, list the open features, bugs, enhancements and ideas by priority for the user to choose from, then implement the chosen item from its spec file in agent-docs/docs-backlog. Use whenever the user mentions the backlog, asks what to work on next or what is still open, or asks to implement a backlog ID such as F-001, B-002 or E-001.
+description: Review BACKLOG.md, list the open features, bugs, enhancements and ideas by priority for the user to choose from, then implement the chosen item from its spec file in agent-docs/docs-backlog. Use whenever the user mentions the backlog, asks what to work on next or what is still open, or asks to implement a backlog ID such as F-001, B-002 or E-001.
 ---
 
 # Backlog Reviewer
 
 ## 1. Read the backlog
-Read `backlog.md` from the project root (if it is not there, look in `agent-docs/`). If it can't be found, say so and stop.
+Read `BACKLOG.md` from the project root (if it is not there, look in `agent-docs/`). If it can't be found, say so and stop.
 
 ## 2. List the open items
 Include every row whose status is not `Done` or `Dropped`, and skip the Archive. Sort by:
@@ -35,4 +35,4 @@ Ask which one to work on, then **stop and wait**. Skip the list if the user alre
 ## 5. Verify and report
 - Run `npm run build`, `npm run lint` and `npm test`.
 - Go through the spec's "Done when" list and say what was and wasn't verified.
-- Ask whether to update the item's status. Edit `backlog.md` only after the user agrees; `Done` items move to the Archive.
+- Ask whether to update the item's status. Edit `BACKLOG.md` only after the user agrees; `Done` items move to the Archive.

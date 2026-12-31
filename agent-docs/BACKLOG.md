@@ -33,7 +33,6 @@
 | E-008 | 🟢 P3 | New | Error boundary around the spending chart | If `getSpendingSummary` throws, the whole History page errors; wrap chart in its own boundary |
 | E-009 | 🟢 P3 | New | Dark mode toggle in Settings | Explicit Light / Dark / System toggle so users can override OS preference |
 | E-010 | 🟢 P3 | New | Category management in Settings | Add / rename / reorder categories per household instead of fixed seed data |
-| E-011 | 🟢 P3 | New | Swipe-to-delete on mobile | Replace small delete icon with swipe-left gesture to reduce accidental taps |
 | E-012 | 🟢 P3 | New | Notes field per item | Optional `note` column on `products` (e.g. "אורגני בלבד"); shown as secondary line under name |
 | E-013 | 🟢 P3 | New | Backoff list-version polling when no changes detected | Fixed 10-second poll hits DB even when only one member is active; exponential backoff or SSE would reduce load |
 | E-014 | 🟢 P3 | New | Keyboard shortcut to focus the add-product input | Press `/` or `a` to jump to the name field — quality of life for desktop users |
@@ -54,6 +53,7 @@
 | B-005 | Done | `purchases.completedBy` stores display name string — renames break attribution | 2026-12-30 |
 | B-006 | Done | `products.addedBy` stores display name string — same issue as B-005 | 2026-12-30 |
 | B-001 | Done | "Finish buying" button hidden behind bottom navbar on mobile | 2026-12-30 |
+| E-011 | Done | Swipe-to-delete on mobile | 2026-12-31 |
 | F-007 | Done | Display name edit in Settings | 2026-12-31 |
 | F-008 | Done | Remove a household member (owner only) | 2026-12-31 |
 | F-009 | Done | Leave household (non-owner) | 2026-12-31 |

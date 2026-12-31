@@ -1,12 +1,15 @@
 'use client'
 
-import { useTransition, useState, useRef } from 'react'
+import { useTransition, useState, useRef, useCallback } from 'react'
 import { Trash2, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import type { Product, Category } from '@/lib/types'
 import { setInCart, setUnavailable, deleteProduct, updateProduct } from '@/app/actions/products'
+
+const SWIPE_CONFIRM_PX = 96  // distance to trigger delete
+const SWIPE_PEEK_PX = 56     // how far the red layer is revealed at confirm
 
 interface ProductRowProps {
   product: Product
@@ -25,6 +28,12 @@ export function ProductRow({
   const [editing, setEditing] = useState(false)
   const [editValue, setEditValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Swipe-to-delete state
+  const [swipeX, setSwipeX] = useState(0)
+  const [swiping, setSwiping] = useState(false)
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  const swipeAxisLocked = useRef<'h' | 'v' | null>(null)
 
   const inCart = product.status === 'in_cart'
   const unavailable = product.status === 'unavailable'
@@ -78,6 +87,53 @@ export function ProductRow({
     })
   }
 
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    // Only handle single-finger touch; ignore mouse on desktop
+    if (e.pointerType === 'mouse') return
+    swipeStart.current = { x: e.clientX, y: e.clientY }
+    swipeAxisLocked.current = null
+  }, [])
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (!swipeStart.current) return
+    const dx = e.clientX - swipeStart.current.x
+    const dy = e.clientY - swipeStart.current.y
+
+    // Lock axis on first significant movement
+    if (!swipeAxisLocked.current) {
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return
+      swipeAxisLocked.current = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
+    }
+
+    if (swipeAxisLocked.current !== 'h') return
+
+    // RTL: swipe right (positive dx) reveals the delete layer
+    const clamped = Math.max(0, Math.min(dx, SWIPE_CONFIRM_PX + 20))
+    if (clamped > 0) {
+      e.preventDefault()
+      setSwiping(true)
+      setSwipeX(clamped)
+    }
+  }, [])
+
+  const handlePointerUp = useCallback(() => {
+    if (!swipeStart.current) return
+    swipeStart.current = null
+    swipeAxisLocked.current = null
+
+    if (swipeX >= SWIPE_CONFIRM_PX) {
+      // Snap to peek position, then delete
+      setSwipeX(SWIPE_PEEK_PX)
+      setSwiping(false)
+      handleDelete()
+    } else {
+      // Snap back
+      setSwipeX(0)
+      setSwiping(false)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swipeX])
+
   function handleNameEditStart() {
     if (pending || inCart) return
     setEditValue(product.name)
@@ -108,13 +164,32 @@ export function ProductRow({
   }
 
   return (
-    <div
-      className={cn(
-        'flex items-center gap-3 px-4 py-3 transition-opacity',
-        pending && 'opacity-60',
-        inCart && 'opacity-60'
-      )}
-    >
+    <div className="relative overflow-hidden">
+      {/* Delete layer revealed by swipe */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-y-0 start-0 flex items-center justify-start bg-destructive ps-4"
+        style={{ width: `${SWIPE_PEEK_PX}px` }}
+      >
+        <Trash2 className="h-5 w-5 text-destructive-foreground" />
+      </div>
+
+      {/* Row content */}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{
+          transform: `translateX(${swipeX}px)`,
+          transition: swiping ? 'none' : 'transform 0.2s ease',
+        }}
+        className={cn(
+          'relative flex items-center gap-3 px-4 py-3 bg-background transition-opacity touch-pan-y',
+          pending && 'opacity-60',
+          inCart && 'opacity-60'
+        )}
+      >
       {/* Cart checkbox */}
       <Checkbox
         checked={inCart}
@@ -210,15 +285,16 @@ export function ProductRow({
         <AlertCircle className="h-4 w-4" />
       </button>
 
-      {/* Delete button */}
+      {/* Delete button — visible on desktop only; mobile uses swipe */}
       <button
         onClick={handleDelete}
         disabled={pending}
-        className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+        className="hidden md:flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
         aria-label="מחק"
       >
         <Trash2 className="h-4 w-4" />
       </button>
+      </div>
     </div>
   )
 }
